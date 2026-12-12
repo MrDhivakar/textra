@@ -102,7 +102,7 @@ class BillingManager(
         if (!ensureConnected()) { publish(PlayState.Unavailable); return }
         val res = client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build())
         if (res.billingResult.responseCode != BillingClient.BillingResponseCode.OK) { publish(PlayState.Unavailable); return }
-        val plans = handle(res.purchases)
+        val plans = handle(res.purchasesList)
         publish(if (plans.isEmpty()) PlayState.NoSubscription else PlayState.Verified(EntitlementPolicy.best(plans), System.currentTimeMillis()))
     }
 

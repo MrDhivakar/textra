@@ -5,6 +5,7 @@ import androidx.room.*
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.dhiva404.textra.domain.*
+import com.dhiva404.textra.domain.Target
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 

@@ -1,6 +1,7 @@
 package com.dhiva404.textra
 
 import com.dhiva404.textra.domain.*
+import com.dhiva404.textra.domain.Target
 import com.dhiva404.textra.input.*
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.*
