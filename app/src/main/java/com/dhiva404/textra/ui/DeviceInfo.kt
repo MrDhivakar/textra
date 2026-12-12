@@ -53,7 +53,7 @@ object DeviceInfo {
         val temp = bat?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
         val disp = ctx.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
         val s = screenSize(ctx)
-        val devices = InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }
+        val devices = InputDevice.getDeviceIds().toList().mapNotNull { InputDevice.getDevice(it) }
             .filter { !it.isVirtual }
             .map { dev ->
                 val kinds = buildList {

@@ -218,7 +218,7 @@ fun rememberInputDevices(): State<List<Pair<String, String>>> {
     DisposableEffect(Unit) {
         val im = ctx.getSystemService(android.hardware.input.InputManager::class.java)
         fun refresh() {
-            state.value = android.view.InputDevice.getDeviceIds().mapNotNull { android.view.InputDevice.getDevice(it) }.filter { !it.isVirtual }.mapNotNull { d ->
+            state.value = android.view.InputDevice.getDeviceIds().toList().mapNotNull { android.view.InputDevice.getDevice(it) }.filter { !it.isVirtual }.mapNotNull { d ->
                 val kinds = buildList {
                     if (d.supportsSource(android.view.InputDevice.SOURCE_KEYBOARD) && d.keyboardType == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC) add("keyboard")
                     if (d.supportsSource(android.view.InputDevice.SOURCE_MOUSE)) add("mouse")

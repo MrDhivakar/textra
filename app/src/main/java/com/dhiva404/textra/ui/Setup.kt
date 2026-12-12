@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dhiva404.textra.domain.*
+import com.dhiva404.textra.domain.Target
 import com.dhiva404.textra.input.*
 import com.dhiva404.textra.overlay.OverlayController
 import kotlinx.coroutines.delay
