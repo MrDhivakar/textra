@@ -1,0 +1,201 @@
+package com.dhiva404.textra.input
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.os.IBinder
+import android.os.SystemClock
+import android.view.MotionEvent
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import rikka.shizuku.Shizuku
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
+
+enum class ShizukuState { NOT_INSTALLED, NOT_RUNNING, NO_PERMISSION, READY }
+
+object ShizukuHelper {
+    const val PACKAGE = "moe.shizuku.privileged.api"
+    const val REQUEST_CODE = 4041
+
+    fun isInstalled(ctx: Context): Boolean = try {
+        ctx.packageManager.getPackageInfo(PACKAGE, 0); true
+    } catch (e: PackageManager.NameNotFoundException) { false }
+
+    fun isRunning(): Boolean = try { Shizuku.pingBinder() } catch (e: Throwable) { false }
+
+    fun hasPermission(): Boolean = try {
+        isRunning() && !Shizuku.isPreV11() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+    } catch (e: Throwable) { false }
+
+    fun state(ctx: Context): ShizukuState = when {
+        isRunning() -> if (hasPermission()) ShizukuState.READY else ShizukuState.NO_PERMISSION
+        isInstalled(ctx) -> ShizukuState.NOT_RUNNING
+        else -> ShizukuState.NOT_INSTALLED
+    }
+
+    fun requestPermission() { try { Shizuku.requestPermission(REQUEST_CODE) } catch (_: Throwable) {} }
+
+    /** uid of the Shizuku server: 2000 = started via ADB (shell), 0 = root, -1 = unknown. */
+    fun serverUid(): Int = try { if (isRunning()) Shizuku.getUid() else -1 } catch (e: Throwable) { -1 }
+}
+
+/**
+ * Real multi-touch backend. Keeps the set of pointers that are down and sends every change as one MotionEvent
+ * (ACTION_DOWN, ACTION_POINTER_DOWN, ACTION_MOVE, ACTION_POINTER_UP, ACTION_UP, ACTION_CANCEL) through
+ * [InputService], which runs with Shizuku's authorized privileges. No root, no exploits.
+ */
+class ShizukuBackend(private val ctx: Context) : InputBackend {
+    override val name = "Shizuku"
+
+    private data class Ptr(var x: Float, var y: Float)
+    private val mutex = Mutex()
+    private val ptrs = LinkedHashMap<Int, Ptr>()
+    private var downTime = 0L
+    private val autoId = AtomicInteger(200)
+    @Volatile private var service: IInputService? = null
+    @Volatile var lastError: String = ""; private set
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            service = if (binder != null && binder.pingBinder()) IInputService.Stub.asInterface(binder) else null
+        }
+        override fun onServiceDisconnected(name: ComponentName?) { service = null; ptrs.clear() }
+    }
+
+    override fun isAvailable() = service != null && ShizukuHelper.hasPermission()
+
+    override suspend fun connect(): Boolean {
+        if (isAvailable()) return true
+        if (!ShizukuHelper.hasPermission()) { lastError = "Shizuku is not running or TEXTRA is not authorized"; return false }
+        return try {
+            val args = Shizuku.UserServiceArgs(ComponentName(ctx.packageName, InputService::class.java.name))
+                .processNameSuffix("input").daemon(false).version(1)
+            Shizuku.bindUserService(args, connection)
+            withTimeoutOrNull(5000) { while (service == null) delay(50); true } ?: false.also {
+                lastError = "Timed out starting the Shizuku input service"
+            }
+        } catch (t: Throwable) { lastError = "Could not start the input service: ${t.message}"; false }
+    }
+
+    override suspend fun disconnect() {
+        cancelAll()
+        try {
+            val args = Shizuku.UserServiceArgs(ComponentName(ctx.packageName, InputService::class.java.name)).processNameSuffix("input")
+            Shizuku.unbindUserService(args, connection, true)
+        } catch (_: Throwable) {}
+        service = null
+    }
+
+    override fun getCapabilities(): BackendCapabilities {
+        val ok = isAvailable()
+        return BackendCapabilities(
+            canTap = ok, canSwipe = ok, canContinuousTouch = ok, canMultiTouch = ok, maxSimultaneousPointers = if (ok) 10 else 0,
+            notes = if (ok) "Pointer events go through InputManager.injectInputEvent via Shizuku. Not verified on every device/OEM; if a game ignores injected touches it cannot be forced."
+            else lastError.ifBlank { "Start Shizuku, authorize TEXTRA and press Connect (see Shizuku setup)." },
+        )
+    }
+
+    // ---- low level: must be called with mutex held
+    private suspend fun send(action: Int): InjectionResult = withContext(Dispatchers.IO) {
+        val s = service ?: return@withContext InjectionResult.Failed("Shizuku input service is not connected")
+        val ids = ptrs.keys.toIntArray()
+        val xs = FloatArray(ids.size) { ptrs[ids[it]]!!.x }
+        val ys = FloatArray(ids.size) { ptrs[ids[it]]!!.y }
+        try {
+            if (s.injectTouch(action, ids, xs, ys, downTime, SystemClock.uptimeMillis())) InjectionResult.Success
+            else InjectionResult.Failed(s.lastError().ifBlank { "Injection rejected" }.also { lastError = it })
+        } catch (t: Throwable) { InjectionResult.Failed("Shizuku service error: ${t.message}") }
+    }
+
+    private fun indexOf(id: Int) = ptrs.keys.indexOf(id)
+
+    private suspend fun down(id: Int, x: Float, y: Float): InjectionResult {
+        if (id in ptrs) return InjectionResult.Failed("Pointer $id already down")
+        if (ptrs.size >= MAX_POINTERS) return InjectionResult.Unsupported("At most $MAX_POINTERS simultaneous pointers")
+        if (ptrs.isEmpty()) downTime = SystemClock.uptimeMillis()
+        ptrs[id] = Ptr(x, y)
+        val action = if (ptrs.size == 1) MotionEvent.ACTION_DOWN
+        else MotionEvent.ACTION_POINTER_DOWN or (indexOf(id) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        val r = send(action)
+        if (r !is InjectionResult.Success) ptrs.remove(id)
+        return r
+    }
+
+    private suspend fun move(id: Int, x: Float, y: Float): InjectionResult {
+        val p = ptrs[id] ?: return InjectionResult.Failed("Pointer $id is not down")
+        p.x = x; p.y = y
+        return send(MotionEvent.ACTION_MOVE)
+    }
+
+    private suspend fun up(id: Int): InjectionResult {
+        if (id !in ptrs) return InjectionResult.Failed("Pointer $id is not down")
+        val action = if (ptrs.size == 1) MotionEvent.ACTION_UP
+        else MotionEvent.ACTION_POINTER_UP or (indexOf(id) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        val r = send(action)
+        ptrs.remove(id)
+        return r
+    }
+
+    override suspend fun touchDown(pointerId: Int, x: Float, y: Float) = mutex.withLock { down(pointerId, x, y) }
+    override suspend fun touchMove(pointerId: Int, x: Float, y: Float) = mutex.withLock { move(pointerId, x, y) }
+    override suspend fun touchUp(pointerId: Int) = mutex.withLock { up(pointerId) }
+
+    override suspend fun tap(x: Float, y: Float, durationMs: Long): InjectionResult {
+        val id = autoId.getAndIncrement()
+        val d = touchDown(id, x, y)
+        if (d !is InjectionResult.Success) return d
+        try { delay(durationMs.coerceAtLeast(1)) } finally { withContext(NonCancellable) { touchUp(id) } }
+        return InjectionResult.Success
+    }
+
+    override suspend fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long): InjectionResult {
+        val id = autoId.getAndIncrement()
+        val d = touchDown(id, x1, y1)
+        if (d !is InjectionResult.Success) return d
+        var result: InjectionResult = InjectionResult.Success
+        try {
+            val steps = (durationMs / FRAME_MS).toInt().coerceIn(1, 120)
+            for (i in 1..steps) {
+                delay(durationMs / steps)
+                val f = i / steps.toFloat()
+                result = touchMove(id, x1 + (x2 - x1) * f, y1 + (y2 - y1) * f)
+                if (result !is InjectionResult.Success) break
+            }
+        } finally { withContext(NonCancellable) { touchUp(id) } }
+        return result
+    }
+
+    /** Taps that overlap in time share one pointer stream, so they are genuinely simultaneous. */
+    override suspend fun injectMultiTouch(taps: List<PointerTap>): InjectionResult {
+        if (taps.isEmpty()) return InjectionResult.Failed("No targets")
+        if (taps.size > MAX_POINTERS) return InjectionResult.Unsupported("At most $MAX_POINTERS simultaneous pointers")
+        return coroutineScope {
+            taps.map { t -> async { if (t.delayMs > 0) delay(t.delayMs); tap(t.x, t.y, t.holdMs) } }
+                .awaitAll().firstOrNull { it !is InjectionResult.Success } ?: InjectionResult.Success
+        }
+    }
+
+    override suspend fun cancelAll() {
+        mutex.withLock {
+            if (ptrs.isNotEmpty()) send(MotionEvent.ACTION_CANCEL)
+            ptrs.clear()
+        }
+    }
+
+    private companion object { const val MAX_POINTERS = 10; const val FRAME_MS = 16L }
+}
+
+/** Status-only wrapper: ADB-authorized activation means Shizuku was started through ADB (server uid 2000). */
+class AdbBackend(private val shizuku: ShizukuBackend) : InputBackend by shizuku {
+    override val name = "ADB (via Shizuku)"
+    override fun isAvailable() = shizuku.isAvailable() && ShizukuHelper.serverUid() == 2000
+    override fun getCapabilities(): BackendCapabilities {
+        val base = shizuku.getCapabilities()
+        return if (ShizukuHelper.serverUid() == 2000) base.copy(notes = "Shizuku is running with ADB (shell) authorization. " + base.notes)
+        else base.copy(canTap = false, canSwipe = false, canContinuousTouch = false, canMultiTouch = false, maxSimultaneousPointers = 0,
+            notes = "TEXTRA does not embed its own ADB client. ADB activation = start Shizuku over (wireless) ADB, see ADB setup. Currently Shizuku is not running as ADB.")
+    }
+}

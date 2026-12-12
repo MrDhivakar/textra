@@ -1,0 +1,308 @@
+package com.dhiva404.textra.overlay
+
+import android.app.*
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.IBinder
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import com.dhiva404.textra.MainActivity
+import com.dhiva404.textra.R
+import com.dhiva404.textra.TextraApp
+import com.dhiva404.textra.data.AppSettings
+import com.dhiva404.textra.domain.*
+import com.dhiva404.textra.input.MappingRuntime
+import com.dhiva404.textra.input.TextraAccessibilityService
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Foreground service owning every overlay window (WindowManager, TYPE_APPLICATION_OVERLAY):
+ *  - one small window per mapped control (not full screen, so unrelated touches are never intercepted),
+ *  - a draggable dock (start/stop mapping, show/hide, edit layout, close),
+ *  - an optional crosshair window (never touchable).
+ * Requires the user-granted "Display over other apps" permission; if it is revoked the service stops mapping and exits.
+ */
+class OverlayService : Service(), ControlCallbacks {
+    private lateinit var wm: WindowManager
+    private lateinit var app: TextraApp
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val controlViews = mutableMapOf<ControlView, WindowManager.LayoutParams>()
+    private var dock: LinearLayout? = null
+    private var dockParams: WindowManager.LayoutParams? = null
+    private var dockStatus: TextView? = null
+    private var dockPanel: LinearLayout? = null
+    private var toggleBtn: TextView? = null
+    private var crosshair: CrosshairView? = null
+    private var crosshairParams: WindowManager.LayoutParams? = null
+
+    private var loaded: MappingRuntime.Loaded? = null
+    private var settings = AppSettings()
+    private var userWantsMapping = true
+    private var controlsVisible = true
+    private var editMode = false
+    private var inGame = true
+
+    private val density get() = resources.displayMetrics.density
+    private fun dp(v: Int) = (v * density).roundToInt()
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        app = application as TextraApp
+        wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == OverlayController.ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        startAsForeground()
+        if (!OverlayController.canDraw(this)) { toast("Overlay permission is missing"); stopSelf(); return START_NOT_STICKY }
+        val pid = intent?.getLongExtra(OverlayController.EXTRA_PROFILE, 0L) ?: 0L
+        scope.launch { begin(pid) }
+        return START_NOT_STICKY
+    }
+
+    private fun startAsForeground() {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel("overlay", "Floating controls", NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(this, 1,
+            Intent(this, OverlayService::class.java).setAction(OverlayController.ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(this, "overlay")
+            .setSmallIcon(R.drawable.ic_launcher_monochrome).setContentTitle("TEXTRA controls active")
+            .setContentText("Floating controls are on. Tap Stop to remove them.").setOngoing(true)
+            .setContentIntent(open).addAction(0, "Stop", stop).build()
+        ServiceCompat.startForeground(this, 41, n, if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
+    }
+
+    private suspend fun begin(profileId: Long) {
+        settings = app.settings.current()
+        loaded = if (profileId > 0) loadProfile(profileId) else null
+        app.runtime.load(loaded)
+        userWantsMapping = loaded != null
+        if (userWantsMapping) app.runtime.start()
+        OverlayController._state.value = OverlayController.State(true, profileId, userWantsMapping, true, false, "")
+        rebuild()
+        scope.launch { app.settings.flow.collectLatest { onSettings(it) } }
+        scope.launch { TextraAccessibilityService.foreground.collectLatest { applyGameState() } }
+        scope.launch { monitor() }
+    }
+
+    private suspend fun loadProfile(id: Long): MappingRuntime.Loaded? {
+        val b = app.profiles.bundle(id) ?: return null
+        app.profiles.touch(id)
+        return MappingRuntime.Loaded(b.profile, b.elements, b.keys, b.mouse, b.joystick, b.sensitivity)
+    }
+
+    // ------------------------------------------------------------ settings / game state / health
+    private fun onSettings(s: AppSettings) {
+        val layoutChanged = s.overlayScale != settings.overlayScale || s.overlayOpacity != settings.overlayOpacity || s.useSafeArea != settings.useSafeArea
+        settings = s
+        if (layoutChanged) rebuild() else updateCrosshair()
+        applyGameState()
+    }
+
+    private fun applyGameState() {
+        val pkg = loaded?.profile?.packageName
+        val fg = TextraAccessibilityService.foreground.value
+        inGame = pkg == null || !settings.autoHideOutsideGame || fg.isEmpty() || fg == pkg || fg == packageName
+        val show = inGame && controlsVisible
+        controlViews.keys.forEach { it.visibility = if (show || editMode) View.VISIBLE else View.GONE }
+        val shouldMap = userWantsMapping && inGame && !editMode
+        if (shouldMap && !app.runtime.running.value) app.runtime.start()
+        if (!shouldMap && app.runtime.running.value) app.runtime.stop() // game closed / user stopped / editing
+        publish()
+    }
+
+    private suspend fun monitor() {
+        while (currentCoroutineContext().isActive) {
+            if (!OverlayController.canDraw(this)) { // permission revoked
+                app.runtime.stop(); toast("Overlay permission revoked - controls closed"); stopSelf(); return
+            }
+            val noBackend = !app.engine.anyAvailable()
+            if (noBackend && app.runtime.running.value) app.runtime.stop()
+            val prof = loaded?.profile
+            val screen = app.executor.screenSize()
+            val landscape = screen.widthPx > screen.heightPx
+            val status = when {
+                noBackend -> "No input backend connected (enable Accessibility or connect Shizuku)"
+                prof != null && (prof.orientation == Orientation.LANDSCAPE) != landscape -> "Profile is ${prof.orientation.name.lowercase()}; rotate the screen"
+                editMode -> "Edit mode: drag controls"
+                !inGame -> "Waiting for the game to open"
+                app.runtime.running.value -> "Mapping ON (${app.engine.active().name})"
+                else -> "Mapping OFF"
+            }
+            dockStatus?.text = status
+            toggleBtn?.text = if (userWantsMapping) "Mapping: ON" else "Mapping: OFF"
+            publish(status)
+            delay(1000)
+        }
+    }
+
+    private fun publish(status: String = OverlayController._state.value.status) {
+        OverlayController._state.value = OverlayController._state.value.copy(
+            running = true, mappingOn = app.runtime.running.value, controlsVisible = controlsVisible, editMode = editMode, status = status)
+    }
+
+    // ------------------------------------------------------------ windows
+    private fun params(w: Int, h: Int, x: Int, y: Int, touchable: Boolean): WindowManager.LayoutParams {
+        var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_SPLIT_TOUCH
+        if (!touchable) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        return WindowManager.LayoutParams(w, h, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, flags, PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.TOP or Gravity.START; this.x = x; this.y = y
+            // Android 12+ blocks touches that pass through overlays with alpha > 0.8, so cap it.
+            alpha = min(settings.overlayOpacity, 0.8f)
+            if (Build.VERSION.SDK_INT >= 30) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            else if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+    }
+
+    private fun rebuild() {
+        controlViews.keys.forEach { runCatching { wm.removeView(it) } }
+        controlViews.clear()
+        val l = loaded
+        val screen = app.executor.screenSize()
+        val short = min(screen.widthPx, screen.heightPx)
+        if (l != null) {
+            l.elements.filter { it.visible || editMode }.forEach { el ->
+                val wPx = (el.w * short * settings.overlayScale).toInt().coerceAtLeast(dp(28))
+                val hPx = (el.h * short * settings.overlayScale).toInt().coerceAtLeast(dp(28))
+                val (cx, cy) = app.executor.pixels(NormPoint(el.controlX, el.controlY))
+                val touchable = el.hasSeparateControl || editMode
+                val lp = params(wPx, hPx, (cx - wPx / 2f).toInt(), (cy - hPx / 2f).toInt(), touchable)
+                val v = ControlView(this, el, this).also { it.editMode = editMode }
+                try { wm.addView(v, lp); controlViews[v] = lp } catch (e: Exception) { toast("Could not show control: ${e.message}") }
+            }
+        }
+        buildDock(); updateCrosshair(); applyGameState()
+    }
+
+    private fun buildDock() {
+        if (dock != null) return
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val bubble = TextView(this).apply {
+            text = "T"; gravity = Gravity.CENTER; setTextColor(Color.BLACK); textSize = 18f
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF00E5FF.toInt()) }
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(0xE6101820.toInt()); setStroke(dp(1), 0x6600E5FF) }
+        }
+        fun btn(label: String, action: () -> Unit) = TextView(this).apply {
+            text = label; setTextColor(Color.WHITE); textSize = 14f; setPadding(dp(8), dp(8), dp(8), dp(8)); setOnClickListener { action() }
+        }
+        val status = TextView(this).apply { setTextColor(0xFF9FB3C8.toInt()); textSize = 11f; maxWidth = dp(190) }
+        val toggle = btn("Mapping: ON") {
+            userWantsMapping = !userWantsMapping; applyGameState()
+        }
+        panel.addView(toggle)
+        panel.addView(btn("Show / hide controls") { controlsVisible = !controlsVisible; applyGameState() })
+        panel.addView(btn("Edit layout (drag)") { setEdit(!editMode) })
+        panel.addView(btn("Close TEXTRA overlay") { stopSelf() })
+        panel.addView(status)
+        col.addView(bubble); col.addView(panel)
+        val lp = params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, dp(8), dp(120), true).apply { alpha = 1f }
+        var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
+        bubble.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = lp.x; oy = lp.y; moved = false }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - sx; val dy = e.rawY - sy
+                    if (Math.abs(dx) > dp(6) || Math.abs(dy) > dp(6)) moved = true
+                    if (moved) { lp.x = ox + dx.toInt(); lp.y = oy + dy.toInt(); runCatching { wm.updateViewLayout(col, lp) } }
+                }
+                MotionEvent.ACTION_UP -> if (!moved) panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+            true
+        }
+        try { wm.addView(col, lp); dock = col; dockParams = lp; dockStatus = status; dockPanel = panel; toggleBtn = toggle }
+        catch (e: Exception) { toast("Could not show dock: ${e.message}") }
+    }
+
+    private fun setEdit(on: Boolean) {
+        editMode = on
+        if (!on) loaded?.let { app.runtime.load(it) } // pick up moved controls
+        if (on) toast("Drag controls to move them; tap Edit layout again to save") else toast("Layout saved")
+        rebuild()
+    }
+
+    private fun updateCrosshair() {
+        val c = settings.crosshair
+        if (!c.visible) {
+            crosshair?.let { runCatching { wm.removeView(it) } }; crosshair = null; crosshairParams = null; return
+        }
+        val screen = app.executor.screenSize()
+        val v = crosshair ?: CrosshairView(this, c).also { crosshair = it }
+        v.cfg = c
+        val side = v.sidePx()
+        val x = (c.x * screen.widthPx - side / 2f).toInt(); val y = (c.y * screen.heightPx - side / 2f).toInt()
+        val existing = crosshairParams
+        if (existing == null) {
+            val lp = params(side, side, x, y, false).apply { alpha = 1f }
+            try { wm.addView(v, lp); crosshairParams = lp } catch (e: Exception) { crosshair = null; toast("Could not show crosshair: ${e.message}") }
+        } else {
+            existing.width = side; existing.height = side; existing.x = x; existing.y = y
+            runCatching { wm.updateViewLayout(v, existing) }
+        }
+        v.invalidate()
+    }
+
+    // ------------------------------------------------------------ ControlCallbacks
+    override fun press(uid: String) { app.runtime.press(uid) }
+    override fun release(uid: String) { app.runtime.release(uid) }
+    override fun stick(uid: String, x: Float, y: Float) { app.runtime.stickInput(uid, x, y) }
+
+    override fun dragged(view: ControlView, dx: Float, dy: Float, final: Boolean) {
+        val lp = controlViews[view] ?: return
+        if (!final) {
+            lp.x += dx.toInt(); lp.y += dy.toInt(); runCatching { wm.updateViewLayout(view, lp) }
+            return
+        }
+        // persist the new position (normalized) of this element
+        val l = loaded ?: return
+        val n = app.executor.normalized(lp.x + view.width / 2f, lp.y + view.height / 2f)
+        val el = view.el
+        val updated = if (el.hasSeparateControl) el.copy(ctrlX = n.x, ctrlY = n.y) else el.copy(x = n.x, y = n.y)
+        val newEls = l.elements.map { if (it.uid == el.uid) updated else it }
+        loaded = l.copy(elements = newEls)
+        scope.launch(Dispatchers.IO) { app.profiles.saveElements(l.profile.id, newEls) }
+    }
+
+    // ------------------------------------------------------------ lifecycle
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Normalized coordinates are re-projected onto the new screen size.
+        scope.launch { delay(150); rebuild() }
+    }
+
+    override fun onDestroy() {
+        app.runtime.stop(); app.runtime.load(null)
+        controlViews.keys.forEach { runCatching { wm.removeView(it) } }; controlViews.clear()
+        dock?.let { runCatching { wm.removeView(it) } }; dock = null
+        crosshair?.let { runCatching { wm.removeView(it) } }; crosshair = null
+        scope.cancel()
+        OverlayController._state.value = OverlayController.State()
+        super.onDestroy()
+    }
+
+    private fun toast(m: String) = Toast.makeText(applicationContext, m, Toast.LENGTH_SHORT).show()
+}

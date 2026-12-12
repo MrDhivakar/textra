@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">TEXTRA</string>
+    <string name="a11y_desc">Lets TEXTRA perform the taps, swipes and multi-finger gestures you configure, receive only the physical keys you have bound in a mapping profile (all other keys are passed through untouched), and see which app is in the foreground to show or hide your controls. TEXTRA does not read screen content, passwords or text you type.</string>
+</resources>
