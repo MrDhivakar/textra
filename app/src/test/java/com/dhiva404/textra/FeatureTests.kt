@@ -207,9 +207,20 @@ class JsonBundleTest {
         val t = ProfileJson.parseBundle(ProfileJson.exportBundle(ProfileBundle(MappingProfile(name = "A"), listOf(e)))).elements[0].targets.single()
         assertEquals(0.2f, t.p.x, 1e-5f); assertEquals(90L, t.holdMs); assertTrue(t.doubleTap)
     }
-    @Test(expected = ProfileFormatException::class) fun rejectsTargetOutOfRange() {
-        val j = ProfileJson.exportBundle(ProfileBundle(MappingProfile(name = "A"), listOf(MappingElement(targets = listOf(Target(NormPoint(.5f, .5f))))))).replace("\"x\":0.5,\"y\":0.5,\"delay\"", "\"x\":7,\"y\":0.5,\"delay\"")
-        ProfileJson.parseBundle(j)
+    // org.json key order is unspecified, so edit the JSON structurally instead of with string replace.
+    private fun breakTargets(n: Any?) {
+        when (n) {
+            is org.json.JSONObject -> {
+                if (n.has("delay") && n.has("hold") && n.has("x")) n.put("x", 7)
+                n.keys().forEach { breakTargets(n.get(it)) }
+            }
+            is org.json.JSONArray -> for (i in 0 until n.length()) breakTargets(n.get(i))
+        }
+    }
+    @Test fun rejectsTargetOutOfRange() {
+        val root = org.json.JSONObject(ProfileJson.exportBundle(ProfileBundle(MappingProfile(name = "A"), listOf(MappingElement(targets = listOf(Target(NormPoint(.5f, .5f))))))))
+        breakTargets(root)
+        try { ProfileJson.parseBundle(root.toString()); fail("expected ProfileFormatException") } catch (_: ProfileFormatException) { }
     }
 }
 
