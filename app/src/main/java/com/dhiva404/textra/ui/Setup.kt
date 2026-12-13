@@ -52,9 +52,13 @@ fun ActivationScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) {
         while (true) {
             state = ShizukuHelper.state(ctx); connected = app.engine.shizuku.isAvailable(); overlay = OverlayController.canDraw(ctx)
-            // Authorized but the input service is not up yet: bring it up automatically.
-            if (state == ShizukuState.READY && !connected) app.engine.shizuku.connect()
             delay(1000)
+        }
+    }
+    // Authorized but the input service is not up yet: try ONCE per state change (no retry spam).
+    LaunchedEffect(state) {
+        if (state == ShizukuState.READY && !app.engine.shizuku.isAvailable()) {
+            msg = if (app.engine.shizuku.connect()) "Connected" else "Connect failed: ${app.engine.shizuku.lastError}"
         }
     }
     ScreenScaffold("Activation", onBack) {
@@ -86,7 +90,7 @@ fun ActivationScreen(onBack: () -> Unit) {
                     ShizukuState.READY -> scope.launch { msg = if (app.engine.shizuku.connect()) "Connected" else "Connect failed: ${app.engine.shizuku.lastError}" }
                 }
             }
-            msg?.let { Muted(it) }
+            msg?.let { m -> Muted(m); if (m.startsWith("Connect failed")) OutlinedButton(onClick = { copy(ctx, "TEXTRA error", m) }) { Text("Copy error") } }
             if (connected) OutlinedButton(onClick = { scope.launch { app.engine.shizuku.disconnect(); msg = "Disconnected" } }) { Text("Disconnect") }
         }
         GlassCard {

@@ -4,7 +4,6 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.InputEvent
 import android.view.MotionEvent
-import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.lang.reflect.Method
 
 /**
@@ -23,14 +22,22 @@ class InputService : IInputService.Stub() {
     private var inject: Method? = null
 
     init {
-        runCatching { HiddenApiBypass.addHiddenApiExemptions("") }
-        try {
-            val cls = Class.forName("android.hardware.input.InputManager")
-            manager = cls.getDeclaredMethod("getInstance").apply { isAccessible = true }.invoke(null)
-            inject = cls.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
-        } catch (t: Throwable) {
-            error = "InputManager unavailable: ${t.javaClass.simpleName}: ${t.message}"
+        // A process started by Shizuku (app_process, shell identity) is not subject to the hidden-API blocklist, so no bypass
+        // library is touched here (loading it could crash this process before it ever reports back).
+        // Android 14+ moved injectInputEvent to InputManagerGlobal; older versions use InputManager.
+        val errors = StringBuilder()
+        for (name in listOf("android.hardware.input.InputManagerGlobal", "android.hardware.input.InputManager")) {
+            try {
+                val cls = Class.forName(name)
+                val mgr = cls.getDeclaredMethod("getInstance").apply { isAccessible = true }.invoke(null)
+                val fn = cls.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
+                manager = mgr; inject = fn; error = ""
+                break
+            } catch (t: Throwable) {
+                errors.append("$name: ${t.javaClass.simpleName} ${t.cause?.message ?: t.message}; ")
+            }
         }
+        if (inject == null) error = "Input injection API unavailable: $errors"
     }
 
     override fun destroy() { System.exit(0) }

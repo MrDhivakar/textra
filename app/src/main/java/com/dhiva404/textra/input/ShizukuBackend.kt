@@ -36,6 +36,17 @@ object ShizukuHelper {
         else -> ShizukuState.NOT_INSTALLED
     }
 
+    /** Diagnostics only: recent log lines about TEXTRA / Shizuku / crashes, read with shell rights through Shizuku. */
+    fun recentServiceLog(): String = try {
+        val m = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
+        m.isAccessible = true
+        val p = m.invoke(null, arrayOf("logcat", "-d", "-t", "600"), null, null) as Process
+        val text = p.inputStream.bufferedReader().use { it.readText() }
+        runCatching { p.destroy() }
+        text.lines().filter { l -> l.contains("textra", true) || l.contains("AndroidRuntime") || l.contains("shizuku", true) }
+            .takeLast(12).joinToString("\n").take(900)
+    } catch (t: Throwable) { "" }
+
     /** Shizuku server API version (Settings > Service monitoring), -1 when unknown. */
     fun serverVersion(): Int = try { if (isRunning()) Shizuku.getVersion() else -1 } catch (e: Throwable) { -1 }
 
@@ -96,17 +107,22 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         try { s.setSystemSetting(key, if (on) 1 else 0) } catch (_: Throwable) { false }
     }
 
-    override suspend fun connect(): Boolean {
-        if (isAvailable()) return true
-        if (!ShizukuHelper.hasPermission()) { lastError = "Shizuku is not running or TEXTRA is not authorized"; return false }
-        return try {
+    private val connectMutex = Mutex()
+
+    override suspend fun connect(): Boolean = connectMutex.withLock {
+        if (isAvailable()) return@withLock true
+        if (!ShizukuHelper.hasPermission()) { lastError = "Shizuku is not running or TEXTRA is not authorized"; return@withLock false }
+        try {
             val args = Shizuku.UserServiceArgs(ComponentName(ctx.packageName, InputService::class.java.name))
-                .processNameSuffix("input").daemon(false).version(1)
+                .processNameSuffix("input").daemon(false).version(2)
             Shizuku.bindUserService(args, connection)
-            withTimeoutOrNull(5000) { while (service == null) delay(50); true } ?: false.also {
-                lastError = "Timed out starting the Shizuku input service"
+            val ok = withTimeoutOrNull(15000) { while (service == null) delay(50); true } ?: false
+            if (!ok) {
+                val log = withContext(Dispatchers.IO) { ShizukuHelper.recentServiceLog() }
+                lastError = "Timed out starting the Shizuku input service (15 s)." + if (log.isBlank()) "" else "\n$log"
             }
-        } catch (t: Throwable) { lastError = "Could not start the input service: ${t.message}"; false }
+            ok
+        } catch (t: Throwable) { lastError = "Could not start the input service: ${t.javaClass.simpleName}: ${t.message}"; false }
     }
 
     override suspend fun disconnect() {
