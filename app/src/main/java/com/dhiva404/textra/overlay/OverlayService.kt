@@ -13,6 +13,8 @@ import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -50,6 +52,11 @@ class OverlayService : Service(), ControlCallbacks {
     private var toggleBtn: TextView? = null
     private var crosshair: CrosshairView? = null
     private var crosshairParams: WindowManager.LayoutParams? = null
+    private var scriptsPanel: LinearLayout? = null
+    private var recorderView: FrameLayout? = null
+    private var hud: TextView? = null
+    private var hudParams: WindowManager.LayoutParams? = null
+    private var hudTick = 0
 
     private var loaded: MappingRuntime.Loaded? = null
     private var settings = AppSettings()
@@ -73,6 +80,10 @@ class OverlayService : Service(), ControlCallbacks {
         if (intent?.action == OverlayController.ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
         startAsForeground()
         if (!OverlayController.canDraw(this)) { toast("Overlay permission is missing"); stopSelf(); return START_NOT_STICKY }
+        if (intent?.action == AutomationController.ACTION_RECORD) {
+            scope.launch { if (dock == null) begin(0L); startRecorder() }
+            return START_NOT_STICKY
+        }
         val pid = intent?.getLongExtra(OverlayController.EXTRA_PROFILE, 0L) ?: 0L
         scope.launch { begin(pid) }
         return START_NOT_STICKY
@@ -115,6 +126,7 @@ class OverlayService : Service(), ControlCallbacks {
         val layoutChanged = s.overlayScale != settings.overlayScale || s.overlayOpacity != settings.overlayOpacity || s.useSafeArea != settings.useSafeArea
         settings = s
         if (layoutChanged) rebuild() else updateCrosshair()
+        updateHud()
         applyGameState()
     }
 
@@ -149,6 +161,9 @@ class OverlayService : Service(), ControlCallbacks {
                 else -> "Mapping OFF"
             }
             dockStatus?.text = status
+            updateHud()
+            if (hud != null && hudTick++ % 2 == 0) hud?.text = hudText()
+            refreshScripts()
             toggleBtn?.text = if (userWantsMapping) "Mapping: ON" else "Mapping: OFF"
             publish(status)
             delay(1000)
@@ -217,6 +232,12 @@ class OverlayService : Service(), ControlCallbacks {
         panel.addView(toggle)
         panel.addView(btn("Show / hide controls") { controlsVisible = !controlsVisible; applyGameState() })
         panel.addView(btn("Edit layout (drag)") { setEdit(!editMode) })
+        val scripts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        panel.addView(btn("Scripts (auto tap)") {
+            scripts.visibility = if (scripts.visibility == View.VISIBLE) View.GONE else View.VISIBLE; refreshScripts()
+        })
+        panel.addView(scripts)
+        scriptsPanel = scripts
         panel.addView(btn("Close TEXTRA overlay") { stopSelf() })
         panel.addView(status)
         col.addView(bubble); col.addView(panel)
@@ -236,6 +257,91 @@ class OverlayService : Service(), ControlCallbacks {
         }
         try { wm.addView(col, lp); dock = col; dockParams = lp; dockStatus = status; dockPanel = panel; toggleBtn = toggle }
         catch (e: Exception) { toast("Could not show dock: ${e.message}") }
+    }
+
+    // ------------------------------------------------------------ live HUD (PRO): real values only
+    private fun hudText(): String = try {
+        val d = com.dhiva404.textra.ui.DeviceInfo.read(this)
+        "RAM ${d.ramAvailMb} MB free\nBAT ${d.batteryPct?.let { "$it%" } ?: "n/a"}  ${d.batteryTempC?.let { "%.1f°C".format(it) } ?: ""}\n" +
+            "${d.refreshHz?.let { "%.0f Hz".format(it) } ?: "-- Hz"}  FPS: ${(app.fps.reading.value as? FpsReading.Value)?.let { "%.0f".format(it.fps) } ?: "n/a"}"
+    } catch (e: Exception) { "HUD unavailable" }
+
+    private fun updateHud() {
+        val want = settings.hudEnabled && Limits.liveHud(app.billing.entitlement.value)
+        if (!want) { hud?.let { runCatching { wm.removeView(it) } }; hud = null; hudParams = null; return }
+        if (hud != null) return
+        val v = TextView(this).apply {
+            setTextColor(Color.WHITE); textSize = 11f; setPadding(dp(10), dp(6), dp(10), dp(6)); text = hudText()
+            background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(0xB3000000.toInt()); setStroke(dp(1), 0x6600E5FF) }
+        }
+        val lp = params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, dp(8), dp(8), false).apply { alpha = 1f }
+        try { wm.addView(v, lp); hud = v; hudParams = lp } catch (e: Exception) { toast("Could not show HUD: ${e.message}") }
+    }
+
+    // ------------------------------------------------------------ automation scripts (dock)
+    private fun refreshScripts() {
+        val box = scriptsPanel ?: return
+        if (box.visibility != View.VISIBLE) return
+        box.removeAllViews()
+        fun item(label: String, action: () -> Unit) = TextView(this).apply {
+            text = label; setTextColor(0xFF00E5FF.toInt()); textSize = 13f; setPadding(dp(14), dp(6), dp(8), dp(6)); setOnClickListener { action() }
+        }
+        val rs = app.scriptRunner.state.value
+        if (rs.running) {
+            box.addView(TextView(this).apply { text = "${rs.scriptName}: ${rs.message} (cycles ${rs.cycles})"; setTextColor(0xFF9FB3C8.toInt()); textSize = 11f; maxWidth = dp(190); setPadding(dp(14), dp(2), dp(8), dp(2)) })
+            box.addView(item(if (rs.paused) "Resume" else "Pause") { if (rs.paused) app.scriptRunner.resume() else app.scriptRunner.pause(); refreshScripts() })
+            box.addView(item("Stop script") { app.scriptRunner.stop() })
+        } else {
+            if (rs.message.isNotBlank()) box.addView(TextView(this).apply { text = rs.message; setTextColor(0xFF9FB3C8.toInt()); textSize = 11f; maxWidth = dp(190); setPadding(dp(14), dp(2), dp(8), dp(2)) })
+            val list = app.automation.scripts.value
+            if (list.isEmpty()) box.addView(TextView(this).apply { text = "No scripts yet. Create one in TEXTRA > Tools > Auto tap."; setTextColor(0xFF9FB3C8.toInt()); textSize = 11f; maxWidth = dp(190); setPadding(dp(14), dp(2), dp(8), dp(2)) })
+            list.take(6).forEach { sc -> box.addView(item("Run: ${sc.name}") { app.scriptRunner.start(sc); refreshScripts() }) }
+            box.addView(item("Record new script") { startRecorder() })
+        }
+    }
+
+    // ------------------------------------------------------------ touch recorder
+    /** Full-screen window that captures ONE finger and turns it into script steps. It consumes touches, so the game below does not react while recording. */
+    private fun startRecorder() {
+        if (recorderView != null) return
+        if (!app.engine.anyAvailable()) toast("Note: no input backend connected yet - you can record, but playback needs Accessibility or Shizuku")
+        val rec = TouchRecorder()
+        val root = object : FrameLayout(this) {
+            override fun onTouchEvent(e: MotionEvent): Boolean {
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> rec.down(app.executor.normalized(e.rawX, e.rawY), e.eventTime)
+                    MotionEvent.ACTION_MOVE -> rec.move(app.executor.normalized(e.rawX, e.rawY))
+                    MotionEvent.ACTION_UP -> { rec.up(app.executor.normalized(e.rawX, e.rawY), e.eventTime); counter?.text = counterText(rec) }
+                    MotionEvent.ACTION_CANCEL -> rec.abandon()
+                } // extra fingers are ignored: recording is single-finger
+                return true
+            }
+            var counter: TextView? = null
+            fun counterText(r: TouchRecorder) = "Recording: ${r.steps.size} step(s). Tap here to STOP and save"
+        }
+        root.setBackgroundColor(0x33000000)
+        val bar = TextView(this).apply {
+            text = "Recording: 0 step(s). Tap here to STOP and save"; setTextColor(Color.BLACK); textSize = 14f; gravity = Gravity.CENTER
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(0xFFFF5C5C.toInt()) }
+            setOnClickListener { finishRecorder(rec) }
+        }
+        root.counter = bar
+        root.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(36) })
+        val lp = params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, 0, 0, true).apply { alpha = 1f }
+        try { wm.addView(root, lp); recorderView = root; AutomationController._recording.value = true; toast("Recording: touch the screen where you want taps/swipes. One finger only.") }
+        catch (e: Exception) { toast("Could not start recording: ${e.message}") }
+    }
+
+    private fun finishRecorder(rec: TouchRecorder) {
+        rec.abandon()
+        recorderView?.let { runCatching { wm.removeView(it) } }; recorderView = null
+        AutomationController._recording.value = false
+        val steps = rec.steps
+        if (steps.isEmpty()) { toast("Nothing recorded"); return }
+        AutomationController._recorded.value = steps
+        toast("Saved ${steps.size} step(s). Open TEXTRA > Tools > Auto tap to name and edit the script.")
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
     }
 
     private fun setEdit(on: Boolean) {
@@ -295,9 +401,12 @@ class OverlayService : Service(), ControlCallbacks {
     }
 
     override fun onDestroy() {
+        app.scriptRunner.stop()
+        recorderView?.let { runCatching { wm.removeView(it) } }; recorderView = null; AutomationController._recording.value = false
         app.runtime.stop(); app.runtime.load(null)
         controlViews.keys.forEach { runCatching { wm.removeView(it) } }; controlViews.clear()
         dock?.let { runCatching { wm.removeView(it) } }; dock = null
+        hud?.let { runCatching { wm.removeView(it) } }; hud = null
         crosshair?.let { runCatching { wm.removeView(it) } }; crosshair = null
         scope.cancel()
         OverlayController._state.value = OverlayController.State()

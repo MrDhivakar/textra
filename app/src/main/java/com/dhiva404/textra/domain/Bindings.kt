@@ -73,6 +73,35 @@ object DefaultKeyLayout {
     }
 }
 
+/** Gamepad buttons (they arrive as ordinary key codes). Analog sticks are NOT key events and cannot be read this way. */
+object DefaultGamepadLayout {
+    val moves = listOf(
+        KeyEvent.KEYCODE_DPAD_UP to Direction.UP, KeyEvent.KEYCODE_DPAD_LEFT to Direction.LEFT,
+        KeyEvent.KEYCODE_DPAD_DOWN to Direction.DOWN, KeyEvent.KEYCODE_DPAD_RIGHT to Direction.RIGHT,
+    )
+    val actions = listOf(
+        "Jump" to listOf(KeyEvent.KEYCODE_BUTTON_A), "Crouch" to listOf(KeyEvent.KEYCODE_BUTTON_B),
+        "Reload" to listOf(KeyEvent.KEYCODE_BUTTON_X), "Interact" to listOf(KeyEvent.KEYCODE_BUTTON_Y),
+        "Fire" to listOf(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R2), "Sprint" to listOf(KeyEvent.KEYCODE_BUTTON_THUMBL),
+        "Pause" to listOf(KeyEvent.KEYCODE_BUTTON_START),
+    )
+    val allKeys: Set<Int> = (moves.map { it.first } + actions.flatMap { it.second }).toSet()
+
+    fun apply(elements: List<MappingElement>): List<KeyBinding> {
+        val out = mutableListOf<KeyBinding>()
+        elements.firstOrNull { it.type.isContinuous }?.let { stick -> moves.forEach { (k, d) -> out += KeyBinding(keyCode = k, elementUid = stick.uid, direction = d) } }
+        actions.forEach { (name, keys) ->
+            elements.firstOrNull { !it.type.isContinuous && it.label.equals(name, ignoreCase = true) }
+                ?.let { el -> keys.forEach { k -> out += KeyBinding(keyCode = k, elementUid = el.uid) } }
+        }
+        return out
+    }
+
+    /** Replaces earlier gamepad bindings, keeps keyboard bindings. */
+    fun merge(existing: List<KeyBinding>, elements: List<MappingElement>): List<KeyBinding> =
+        existing.filterNot { it.keyCode in allKeys } + apply(elements)
+}
+
 /** A ready-made starting layout so a new profile is immediately usable. */
 object StarterLayout {
     fun elements(): List<MappingElement> = listOf(

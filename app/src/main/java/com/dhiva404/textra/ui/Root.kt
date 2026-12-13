@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -49,9 +50,14 @@ private fun AppNav() {
     Scaffold(
         containerColor = Color.Black,
         bottomBar = {
-            if (isTab) NavigationBar(containerColor = Color(0xFF05080C)) {
+            if (isTab) NavigationBar(containerColor = Color(0xFF070B12), tonalElevation = 0.dp) {
                 tabs.forEach { t ->
-                    NavigationBarItem(selected = route == t.route, onClick = { go(t.route) }, icon = { Icon(t.icon, t.label) }, label = { Text(t.label) })
+                    NavigationBarItem(
+                        selected = route == t.route, onClick = { go(t.route) }, icon = { Icon(t.icon, t.label) }, label = { Text(t.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.Black, selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primary, unselectedIconColor = Color(0xFF7F93A8), unselectedTextColor = Color(0xFF7F93A8)),
+                    )
                 }
             }
         },
@@ -89,8 +95,12 @@ private fun AppNav() {
             composable("overlay") { OverlayManagerScreen(up, ::go) }
             composable("keyboard") { KeyboardScreen(up, ::go) }
             composable("mouse") { MouseScreen(up, ::go) }
+            composable("autotap") { AutoTapScreen(up, ::go) }
+            composable("autotap/{id}", listOf(navArgument("id") { type = NavType.StringType })) { e ->
+                ScriptEditorScreen(e.arguments?.getString("id").orEmpty(), up)
+            }
             composable("crosshair") { CrosshairScreen(up, ::go) }
-            composable("performance") { PerformanceScreen(up) }
+            composable("performance") { PerformanceScreen(up, ::go) }
         }
     }
 }

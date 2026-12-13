@@ -126,6 +126,13 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit) {
             SwitchRow("Map inside the safe area (avoid camera cut-out)", s.useSafeArea) { v -> scope.launch { app.settings.setUseSafeArea(v) } }
             Muted("Off (default): 0-100% means the full physical screen, which matches how games place their buttons.")
             SwitchRow("Hide controls when the game is not in front", s.autoHideOutsideGame) { v -> scope.launch { app.settings.setAutoHide(v) } }
+            SwitchRow("Start floating controls when a game with a profile opens", s.autoStartOnGame) { v -> scope.launch { app.settings.setAutoStartOnGame(v) } }
+            Muted("Needs the Accessibility service (to see which app is in front, package name only) and the overlay permission. Off by default.")
+            SwitchRow("Do Not Disturb while a profile game is open", s.dndInGame) { v ->
+                if (v && !app.tracker.dndAllowed()) ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                else scope.launch { app.settings.setDndInGame(v) }
+            }
+            Muted(if (app.tracker.dndAllowed()) "Notification-policy access granted. Your previous mode is restored when you leave the game." else "Turning this on opens Android's settings where you allow TEXTRA to change Do Not Disturb. Come back and switch it on again.")
         }
         GlassCard {
             SectionTitle("Ads & privacy")

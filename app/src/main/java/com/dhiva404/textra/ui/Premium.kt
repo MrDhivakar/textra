@@ -30,6 +30,8 @@ private val Rows = listOf(
     Triple("Sensitivity presets", "Built-in", "Custom presets"),
     Triple("Joystick customization", "Dead zone, sensitivity", "+ smoothing, max displacement, return-to-centre"),
     Triple("Crosshair designer", "Dot, circle, cross", "All shapes + saved presets"),
+    Triple("Auto tap scripts", "3 scripts", "Up to 50 scripts"),
+    Triple("Live HUD over games", "-", "RAM, battery, temp, refresh rate"),
     Triple("Themes", "TEXTRA Neon", "Premium themes"),
     Triple("Advertisements", "Banner ads", "None"),
 )
@@ -82,7 +84,7 @@ fun PremiumScreen(onBack: () -> Unit) {
                     Text(o.formattedPrice + "  /  " + periodLabel(o.billingPeriod))
                     Muted("Price shown by Google Play for your account. Renews automatically until cancelled.")
                     val owned = ent.isPro && ent.plan == o.plan
-                    Button(enabled = !owned, onClick = { ctx.findActivity()?.let { app.billing.launchPurchase(it, o.productId) } }) { Text(if (owned) "Current plan" else "Subscribe") }
+                    GradientButton(if (owned) "Current plan" else "Subscribe", enabled = !owned) { ctx.findActivity()?.let { app.billing.launchPurchase(it, o.productId) } }
                 }
             }
         }

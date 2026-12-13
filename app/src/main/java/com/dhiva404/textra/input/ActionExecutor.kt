@@ -38,6 +38,9 @@ class ActionExecutor(
         scope.launch(NonCancellable) { backend().cancelAll() }
     }
 
+    /** Runs one action to completion in the caller's coroutine (used by script playback). Cancelling the caller releases held pointers. */
+    suspend fun execute(a: MappingAction): InjectionResult = run(a).also { lastResult.value = it }
+
     private suspend fun run(a: MappingAction): InjectionResult {
         val b = backend()
         fun px(p: NormPoint) = pixels(p)
@@ -80,6 +83,7 @@ class ActionExecutor(
                 val (x, y) = px(it.p); PointerTap(x, y, it.delayMs, it.holdMs)
             })
             is MappingAction.Delay -> { delay(a.ms); InjectionResult.Success }
+            is MappingAction.Pinch -> runPinch(b, a)
             is MappingAction.Sequence -> {
                 var r: InjectionResult = InjectionResult.Success
                 for (st in a.steps) {
@@ -91,6 +95,30 @@ class ActionExecutor(
             }
         }
     }
+    /** Two real pointers moving together via touchDown/touchMove/touchUp. Backends that cannot hold two pointers answer Unsupported. */
+    private suspend fun runPinch(b: InputBackend, a: MappingAction.Pinch): InjectionResult {
+        val idA = nextPointer.getAndIncrement(); val idB = nextPointer.getAndIncrement()
+        var aDown = false; var bDown = false
+        try {
+            val (s1, s2) = ScriptMath.pinchPoints(a.center, a.startSpan, a.endSpan, 0f)
+            val (x1, y1) = pixels(s1); val (x2, y2) = pixels(s2)
+            b.touchDown(idA, x1, y1).let { if (it !is InjectionResult.Success) return it }; aDown = true
+            b.touchDown(idB, x2, y2).let { if (it !is InjectionResult.Success) return it }; bDown = true
+            val steps = (a.durationMs / PINCH_STEP_MS).toInt().coerceIn(2, 120)
+            for (i in 1..steps) {
+                delay(a.durationMs / steps)
+                val (p1, p2) = ScriptMath.pinchPoints(a.center, a.startSpan, a.endSpan, i / steps.toFloat())
+                val (mx1, my1) = pixels(p1); val (mx2, my2) = pixels(p2)
+                b.touchMove(idA, mx1, my1).let { if (it !is InjectionResult.Success) return it }
+                b.touchMove(idB, mx2, my2).let { if (it !is InjectionResult.Success) return it }
+            }
+            return InjectionResult.Success
+        } finally {
+            withContext(NonCancellable) { if (bDown) b.touchUp(idB); if (aDown) b.touchUp(idA) }
+        }
+    }
+
+    private companion object { const val PINCH_STEP_MS = 16L }
 }
 
 /** Continuous analog stick driven through touchDown/touchMove/touchUp; never emulated with repeated taps. */

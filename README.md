@@ -69,3 +69,44 @@ CI: `.github/workflows/android-build.yml` (push, PR, manual) → uploads the deb
 * `UserSettingsEntity` exists (key/value, used for backup timestamp); runtime settings live in DataStore.
 * Hilt was not used; a small manual container (`TextraApp`) provides dependencies.
 * Launcher icon is vector/adaptive (API 26+ only, matching minSdk).
+
+## Auto tap & scripts (Tools > Auto tap & scripts)
+
+- **Record**: a transparent full-screen layer captures ONE finger and stores taps/swipes with the waits between them
+  (normalized coordinates, so scripts survive other resolutions/rotation within the same orientation). The app below does
+  **not** react while recording (the layer consumes touches), so it suits fixed buttons and menus.
+- **Edit by hand**: add tap / swipe / pinch-in / pinch-out steps, change coordinates, holds, waits, reorder, delete.
+- **Pinch** uses two real pointers (touchDown/touchMove/touchUp). If the active backend cannot hold two pointers the script
+  stops with the backend's reason; nothing is reported as success when it did not happen.
+- **Stop rules**: number of cycles, duration, or until stopped. Pause/resume/stop from the app or the floating dock
+  (Scripts). Stopping releases any held finger.
+- **Random variation** (optional): small random shift of touch points and +/- % timing. It only varies the input; it does not
+  hide automation from games.
+- **Open an app first**: the chosen app is launched before cycle 1 (needs the overlay permission to start apps from the background).
+- Playback requires the overlay permission (so you always have Pause/Stop in the game) and an input backend
+  (Accessibility or Shizuku). Free plan: 3 scripts, Pro: 50.
+- Many games forbid automation and may detect or ban it. Use scripts only where the rules allow. Untested on real devices.
+
+## Live HUD, game mode and UI (latest)
+
+- **Live HUD (PRO)**: small always-on-top panel (Performance monitor > Live HUD) with real RAM, battery, battery temperature and
+  screen refresh rate. FPS is shown as "not measurable": Android gives normal apps no supported way to read another app's FPS.
+- **Game mode** (Settings): when a game that has a TEXTRA profile comes to the front, its floating controls start automatically.
+  Needs Accessibility (package name only) + overlay permission. Off by default.
+- **UI**: gradient backdrop, glass cards with gradient borders, gradient call-to-action buttons, icon quick-action tiles and live stat tiles on Home.
+  Not yet checked on a device; layout issues may need adjusting.
+
+## Gamepad, FPS, Quick Settings, DND, session log
+
+- **Gamepad buttons**: A/B/X/Y, R1/R2, L-stick click, Start and the D-pad arrive as normal key codes, so they use the same
+  bindings as keys (Keyboard mapping > "Gamepad layout"). **Analog sticks are not key events** and Android does not give them to the
+  Accessibility service, so they cannot drive the on-screen joystick in other apps.
+- **Real FPS (Shizuku, opt-in)**: reads the frame timing of the app in front by running two fixed read-only commands through the
+  Shizuku service (`dumpsys SurfaceFlinger --list`, `dumpsys SurfaceFlinger --latency <layer>`; no shell, validated package name).
+  Shown only when the device reports frames; otherwise "unavailable". It measures FPS, it cannot raise it. Untested on real devices.
+- **Quick Settings tiles**: "TEXTRA controls" (overlay on/off for the active profile) and "Stop auto tap" (immediate stop switch).
+  Add them from the Quick Settings edit screen.
+- **Do Not Disturb while playing** (Settings, opt-in): needs Android's Notification Policy access; the previous mode is restored when
+  you leave the game (if the app process is killed mid-game, restore it by hand).
+- **Game session log** (opt-in): every 10 s while a profile game is in front: battery, battery temperature, free RAM, FPS if measured.
+  Local only, last 15 sessions.

@@ -5,6 +5,8 @@ import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,7 +17,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -66,19 +71,31 @@ fun Context.app() = applicationContext as TextraApp
 
 @Composable
 fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-        color = Panel, border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+    val shape = RoundedCornerShape(22.dp)
+    val p = MaterialTheme.colorScheme.primary
+    val s = MaterialTheme.colorScheme.secondary
+    Box(
+        modifier.fillMaxWidth().clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFF16202C), Color(0xFF0B1118))))
+            .border(1.dp, Brush.linearGradient(listOf(p.copy(alpha = 0.55f), s.copy(alpha = 0.18f))), shape),
     ) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content) }
 }
 
 @Composable
 fun ScreenScaffold(title: String, onBack: (() -> Unit)? = null, banner: Boolean = false, scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    val p = MaterialTheme.colorScheme.primary
+    val s = MaterialTheme.colorScheme.secondary
+    Column(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF070B12), Color.Black)))
+            .background(Brush.radialGradient(listOf(p.copy(alpha = 0.14f), Color.Transparent), center = Offset(0f, 0f), radius = 1100f))
+            .background(Brush.radialGradient(listOf(s.copy(alpha = 0.12f), Color.Transparent), center = Offset(1400f, 400f), radius = 1000f))
+            .statusBarsPadding(),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             else Spacer(Modifier.width(12.dp))
-            Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text(title, style = TextStyle(brush = Brush.horizontalGradient(listOf(p, s)), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold))
         }
         val mod = Modifier.weight(1f).fillMaxWidth().let { if (scroll) it.verticalScroll(rememberScrollState()) else it }
         Column(mod.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
@@ -87,6 +104,42 @@ fun ScreenScaffold(title: String, onBack: (() -> Unit)? = null, banner: Boolean 
 }
 
 @Composable fun SectionTitle(t: String) = Text(t, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+
+/** Filled gradient call-to-action button (primary -> secondary). */
+@Composable
+fun GradientButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    val p = MaterialTheme.colorScheme.primary
+    val s = MaterialTheme.colorScheme.secondary
+    Box(
+        modifier.clip(shape)
+            .background(if (enabled) Brush.horizontalGradient(listOf(p, s)) else Brush.horizontalGradient(listOf(Color(0xFF2A3440), Color(0xFF2A3440))))
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = if (enabled) Color.Black else Color(0xFF7A8794), fontWeight = FontWeight.Bold) }
+}
+
+/** Square quick-action tile with an icon (Home dashboard). */
+@Composable
+fun ActionTile(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    val p = MaterialTheme.colorScheme.primary
+    Column(
+        modifier.clip(shape).background(Brush.linearGradient(listOf(p.copy(alpha = 0.18f), Color(0xFF0B1118))))
+            .border(1.dp, p.copy(alpha = 0.30f), shape).clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) { Icon(icon, label, tint = p); Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+}
+
+/** Big number with a caption (real device values only). */
+@Composable
+fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(modifier.clip(shape).background(Color(0xFF0E151D)).border(1.dp, Color(0x22FFFFFF), shape).padding(12.dp)) {
+        Text(value, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+        Text(label, fontSize = 11.sp, color = Color(0xFF9FB3C8))
+    }
+}
 @Composable fun Muted(t: String) = Text(t, fontSize = 12.sp, color = Color(0xFF9FB3C8))
 @Composable fun Warn(t: String) = Text(t, fontSize = 12.sp, color = Color(0xFFFFC857))
 

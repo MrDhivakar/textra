@@ -37,6 +37,30 @@ class InputService : IInputService.Stub() {
 
     override fun lastError(): String = error
 
+    /**
+     * Runs exactly two fixed, read-only commands as arguments of ProcessBuilder (no shell, so no injection):
+     * `dumpsys SurfaceFlinger --list` and `dumpsys SurfaceFlinger --latency <layer>`. The layer name comes from the first
+     * command's output and must contain the (validated) package name.
+     */
+    override fun surfaceLatency(pkg: String): String {
+        if (!com.dhiva404.textra.domain.FpsParser.isValidPackage(pkg)) { error = "Invalid package name"; return "" }
+        return try {
+            val layer = com.dhiva404.textra.domain.FpsParser.pickLayer(run("dumpsys", "SurfaceFlinger", "--list"), pkg)
+            if (layer == null) { error = "No SurfaceFlinger layer found for $pkg"; "" } else run("dumpsys", "SurfaceFlinger", "--latency", layer)
+        } catch (t: Throwable) { error = "surfaceLatency failed: ${t.javaClass.simpleName}: ${t.message}"; "" }
+    }
+
+    private fun run(vararg cmd: String): String {
+        val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
+        val out = p.inputStream.bufferedReader().use { r ->
+            val sb = StringBuilder(); val buf = CharArray(8192)
+            while (sb.length < 512_000) { val n = r.read(buf); if (n < 0) break; sb.append(buf, 0, n) }
+            sb.toString()
+        }
+        if (!p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) p.destroyForcibly()
+        return out
+    }
+
     override fun injectTouch(action: Int, ids: IntArray, xs: FloatArray, ys: FloatArray, downTime: Long, eventTime: Long): Boolean {
         val m = manager; val fn = inject
         if (m == null || fn == null) return false

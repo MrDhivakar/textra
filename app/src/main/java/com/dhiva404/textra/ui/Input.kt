@@ -68,6 +68,8 @@ fun KeyboardScreen(onBack: () -> Unit, go: (String) -> Unit) {
             SectionTitle("Where keyboard mapping works")
             Muted("A normal Android app only receives physical-keyboard keys for its own windows. TEXTRA can also receive the keys you bound while mapping is running, through its Accessibility service (key filtering). All other keys pass straight through, and no key is stored or logged. Without that service, keys only work inside TEXTRA.")
             StatusRow("Accessibility service", a11y, if (a11y) "Key filtering available" else "Not enabled - open Input status")
+            StatusRow("Gamepads detected", devices.any { it.second.contains("gamepad") }, devices.filter { it.second.contains("gamepad") }.joinToString { it.first }.ifBlank { "none connected" })
+            Muted("Gamepad buttons and the D-pad arrive as normal key codes, so they can be bound like keys (press the button in the binding dialog). Analog sticks are not key events: Android does not give them to the Accessibility service, so they cannot drive the on-screen joystick in other apps.")
             StatusRow("Keyboards detected", devices.any { it.second.contains("keyboard") }, devices.filter { it.second.contains("keyboard") }.joinToString { it.first }.ifBlank { "none connected" })
         }
         GlassCard {
@@ -102,6 +104,7 @@ fun KeyboardScreen(onBack: () -> Unit, go: (String) -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { adding = true }) { Text("Add binding") }
                         OutlinedButton(onClick = { persist(DefaultKeyLayout.apply(list)); msg = "Default layout applied: WASD, Space, R, F, Shift, Ctrl, Esc for matching elements" }) { Text("Default layout") }
+                        OutlinedButton(onClick = { persist(DefaultGamepadLayout.merge(keys, list)); msg = "Gamepad layout applied: D-pad, A/B/X/Y, R1/R2, L-stick click, Start (matched by element label)" }) { Text("Gamepad layout") }
                         TextButton(onClick = { persist(emptyList()) }) { Text("Clear") }
                     }
                     msg?.let { Muted(it) }

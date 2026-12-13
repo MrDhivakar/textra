@@ -67,6 +67,12 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
 
     override fun isAvailable() = service != null && ShizukuHelper.hasPermission()
 
+    /** Raw SurfaceFlinger latency table of [pkg] (see InputService.surfaceLatency). Returns output to error text. */
+    suspend fun surfaceLatency(pkg: String): Pair<String, String> = withContext(Dispatchers.IO) {
+        val s = service ?: return@withContext "" to "Shizuku input service is not connected"
+        try { s.surfaceLatency(pkg) to s.lastError() } catch (t: Throwable) { "" to "Shizuku service error: ${t.message}" }
+    }
+
     override suspend fun connect(): Boolean {
         if (isAvailable()) return true
         if (!ShizukuHelper.hasPermission()) { lastError = "Shizuku is not running or TEXTRA is not authorized"; return false }

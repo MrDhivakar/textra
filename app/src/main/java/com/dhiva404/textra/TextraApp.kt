@@ -3,12 +3,14 @@ package com.dhiva404.textra
 import android.app.Application
 import com.dhiva404.textra.ads.AdsManager
 import com.dhiva404.textra.billing.BillingManager
+import com.dhiva404.textra.data.AutomationRepository
 import com.dhiva404.textra.data.GameRepository
 import com.dhiva404.textra.data.ProfileRepository
 import com.dhiva404.textra.data.SettingsRepository
 import com.dhiva404.textra.data.TextraDb
 import com.dhiva404.textra.domain.Insets
 import com.dhiva404.textra.input.*
+import kotlinx.coroutines.flow.map
 import com.dhiva404.textra.ui.DeviceInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,13 +34,29 @@ class TextraApp : Application() {
             { if (safeArea) DeviceInfo.safeInsets(this) else Insets.ZERO })
     }
     val runtime by lazy { MappingRuntime(executor, { engine.active() }, appScope) }
+    val automation by lazy { AutomationRepository(profiles).also { r -> appScope.launch { r.load() } } }
+    val scriptRunner by lazy {
+        ScriptRunner(appScope, { executor.execute(it) }, { DeviceInfo.screenSize(this) }, { engine.anyAvailable() }, ::launchPackage)
+    }
+    /** Opens an installed app (the user explicitly chose it in the script). Needs the overlay permission to start from the background. */
+    fun launchPackage(pkg: String): Boolean {
+        val i = packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        return runCatching { startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+    }
+    val fps by lazy {
+        FpsMonitor(appScope, { engine.shizuku }, TextraAccessibilityService.foreground,
+            settings.flow.map { it.fpsEnabled }, packageName).also { it.start() }
+    }
+    val tracker by lazy { GameTracker(this) }
     val billing by lazy { BillingManager(this, appScope, settings) }
     val ads by lazy { AdsManager(this, appScope, settings, billing.entitlement) }
 
     override fun onCreate() {
         super.onCreate()
         KeyRouter.runtime = runtime
-        appScope.launch { settings.flow.collect { safeArea = it.useSafeArea } }
+        automation // start loading saved scripts
+        tracker.start() // game mode / Do Not Disturb / session log (each opt-in)
+        fps // FPS monitor idles unless the user switches it on
         runCatching {
             // Auto-connect the Shizuku input service once Shizuku is reachable and TEXTRA is authorized.
             Shizuku.addBinderReceivedListenerSticky { appScope.launch { if (ShizukuHelper.hasPermission()) engine.shizuku.connect() } }

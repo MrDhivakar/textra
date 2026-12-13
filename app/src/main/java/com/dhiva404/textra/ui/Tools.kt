@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.dhiva404.textra.domain.*
 import com.dhiva404.textra.overlay.CrosshairView
@@ -42,6 +43,7 @@ import java.net.Socket
 fun ToolsScreen(go: (String) -> Unit) {
     ScreenScaffold("Tools", banner = true) {
         listOf(
+            Triple("Auto tap & scripts", "Record taps and swipes, pinch, repeat with stop rules", "autotap"),
             Triple("Floating overlay", "Floating buttons, joystick and quick actions over your game", "overlay"),
             Triple("Sensitivity Studio", "TEXTRA's own mapping sensitivity and presets", "sensitivity"),
             Triple("Keyboard mapping", "Bind physical keys to your controls", "keyboard"),
@@ -354,8 +356,9 @@ private suspend fun tcpLatency(): List<Long> = withContext(Dispatchers.IO) {
 }
 
 @Composable
-fun PerformanceScreen(onBack: () -> Unit) {
+fun PerformanceScreen(onBack: () -> Unit, go: (String) -> Unit = {}) {
     val ctx = LocalContext.current
+    val app = appOf()
     var perf by remember { mutableStateOf<Perf?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var lat by remember { mutableStateOf<List<Long>?>(null) }
@@ -386,6 +389,34 @@ fun PerformanceScreen(onBack: () -> Unit) {
                     Text("Battery temperature: ${p.dev.batteryTempC?.let { "%.1f °C".format(it) } ?: "unavailable"}")
                     Text("Device thermal status: ${p.thermal}")
                 }
+                GlassCard {
+                    SectionTitle("Real FPS (needs Shizuku)")
+                    val s by rememberSettings()
+                    val reading by app.fps.reading.collectAsState()
+                    Muted("Measures the frame rate of the app in front from Android's own frame timing. When switched on, TEXTRA asks Shizuku to run two read-only commands once per second: dumpsys SurfaceFlinger --list and dumpsys SurfaceFlinger --latency <that app's layer>. Nothing else is run and nothing is sent anywhere.")
+                    SwitchRow("Measure FPS", s.fpsEnabled) { on -> scope.launch { app.settings.setFps(on) } }
+                    when (val r = reading) {
+                        FpsReading.Off -> Muted("Off")
+                        is FpsReading.Unavailable -> Warn(r.reason)
+                        is FpsReading.Value -> Text("%.0f FPS  -  ${r.pkg}".format(r.fps), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Muted("Some games or Android versions do not report frames this way; then TEXTRA shows \"unavailable\" instead of a number. This only reads the frame rate, it cannot raise it.")
+                }
+                SessionLogCard()
+                GlassCard {
+                    SectionTitle("Live HUD over your game")
+                    val ent by rememberEntitlement()
+                    val s by rememberSettings()
+                    Muted("Small always-on-top panel with real RAM, battery, temperature and refresh rate. It never shows invented FPS.")
+                    if (!Limits.liveHud(ent)) ProLockedNote("Live HUD is a PRO feature.") { go("premium") }
+                    else SwitchRow("Show HUD", s.hudEnabled) { on ->
+                        scope.launch {
+                            if (on && !OverlayController.canDraw(ctx)) { ctx.startActivity(OverlayController.permissionIntent(ctx)); return@launch }
+                            app.settings.setHud(on)
+                            if (on && !OverlayController.state.value.running) OverlayController.start(ctx, 0)
+                        }
+                    }
+                }
                 GlassCard { SectionTitle("CPU"); Text("${p.cores} cores"); Muted(p.cpu) }
                 GlassCard {
                     SectionTitle("Display")
@@ -405,5 +436,48 @@ fun PerformanceScreen(onBack: () -> Unit) {
                 Muted("TEXTRA does not boost FPS, overclock the CPU/GPU, lower touch latency or change network quality.")
             }
         }
+    }
+}
+
+
+@Composable
+private fun SessionLogCard() {
+    val app = appOf()
+    val scope = rememberCoroutineScope()
+    val s by rememberSettings()
+    val sessions by app.tracker.sessions.collectAsState()
+    GlassCard {
+        SectionTitle("Game session log")
+        Muted("Optional. While a game that has a TEXTRA profile is in front, TEXTRA notes battery, battery temperature, free RAM (and FPS if measured) every 10 seconds. Kept on this device only; last 15 sessions.")
+        SwitchRow("Record sessions", s.sessionLog) { on -> scope.launch { app.settings.setSessionLog(on) } }
+        if (sessions.isEmpty()) Muted("No sessions yet.")
+        sessions.reversed().take(5).forEach { g ->
+            val mins = g.durationMs / 60_000
+            Text("${g.pkg}  -  $mins min", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Muted(buildString {
+                append("max temp ${g.maxTempC?.let { "%.1f°C".format(it) } ?: "n/a"}")
+                append("  |  battery used ${g.batteryDropPct?.let { "$it%" } ?: "n/a"}")
+                append("  |  min free RAM ${g.minRamMb?.let { "$it MB" } ?: "n/a"}")
+                g.avgFps?.let { append("  |  avg ${"%.0f".format(it)} FPS") }
+            })
+            val temps = g.samples.mapNotNull { it.tempC }
+            if (temps.size >= 2) TempSparkline(temps)
+        }
+        if (sessions.isNotEmpty()) TextButton(onClick = { app.tracker.clearSessions() }) { Text("Clear log") }
+    }
+}
+
+@Composable
+private fun TempSparkline(values: List<Float>) {
+    val line = MaterialTheme.colorScheme.primary
+    val lo = values.min(); val hi = values.max().let { if (it - lo < 1f) lo + 1f else it }
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(36.dp)) {
+        val path = androidx.compose.ui.graphics.Path()
+        values.forEachIndexed { i, v ->
+            val x = size.width * i / (values.size - 1)
+            val y = size.height * (1f - (v - lo) / (hi - lo))
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, line, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f))
     }
 }

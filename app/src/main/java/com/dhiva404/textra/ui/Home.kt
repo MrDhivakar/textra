@@ -2,6 +2,8 @@ package com.dhiva404.textra.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -9,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.dhiva404.textra.domain.MappingProfile
 import com.dhiva404.textra.input.ShizukuHelper
 import com.dhiva404.textra.input.ShizukuState
@@ -46,26 +49,34 @@ fun HomeScreen(go: (String) -> Unit) {
 
     ScreenScaffold("TEXTRA", banner = true) {
         GlassCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextraLogo(56.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                TextraLogo(60.dp)
                 Column(Modifier.weight(1f)) {
-                    Text("Welcome back", fontWeight = FontWeight.Bold)
-                    Text("Ultimate Gaming Control Center", color = MaterialTheme.colorScheme.secondary)
+                    Text("Welcome back", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                    Text("Ultimate Gaming Control Center", color = MaterialTheme.colorScheme.secondary, fontSize = 13.sp)
                 }
                 if (ent.isPro) ProBadge()
             }
+            val st = snap
+            if (st != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("RAM free", "${st.ramAvailMb} MB", Modifier.weight(1f))
+                StatTile("Battery", st.batteryPct?.let { "$it%" } ?: "n/a", Modifier.weight(1f))
+                StatTile("Temp", st.batteryTempC?.let { "%.0f°C".format(it) } ?: "n/a", Modifier.weight(1f))
+                StatTile("Display", st.refreshHz?.let { "%.0f Hz".format(it) } ?: "n/a", Modifier.weight(1f))
+            }
         }
-        GlassCard {
-            SectionTitle("Quick access")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { go("mapping") }) { Text("Mapping Studio") }
-                OutlinedButton(onClick = { go("overlay") }) { Text("Floating tools") }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { go("performance") }) { Text("Performance") }
-                OutlinedButton(onClick = { go("crosshair") }) { Text("Crosshair") }
-                OutlinedButton(onClick = { go("sensitivity") }) { Text("Sensitivity") }
-            }
+        SectionTitle("Quick access")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ActionTile(Icons.Default.Edit, "Mapping", Modifier.weight(1f)) { go("mapping") }
+            ActionTile(Icons.Default.Refresh, "Auto tap", Modifier.weight(1f)) { go("autotap") }
+            ActionTile(Icons.Default.Menu, "Floating", Modifier.weight(1f)) { go("overlay") }
+            ActionTile(Icons.Default.Add, "Crosshair", Modifier.weight(1f)) { go("crosshair") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ActionTile(Icons.Default.Info, "Monitor", Modifier.weight(1f)) { go("performance") }
+            ActionTile(Icons.Default.Settings, "Sensitivity", Modifier.weight(1f)) { go("sensitivity") }
+            ActionTile(Icons.Default.PlayArrow, "Games", Modifier.weight(1f)) { go("games") }
+            ActionTile(Icons.Default.Star, if (ent.isPro) "PRO" else "Go PRO", Modifier.weight(1f)) { go("premium") }
         }
         GlassCard {
             SectionTitle("Input engine")
@@ -104,7 +115,7 @@ fun HomeScreen(go: (String) -> Unit) {
         GlassCard {
             SectionTitle("Premium")
             Text(if (ent.isPro) "TEXTRA PRO active (${ent.plan.name.lowercase().replace('_', ' ')})" else "Free plan")
-            OutlinedButton(onClick = { go("premium") }) { Text(if (ent.isPro) "Manage" else "See PRO features") }
+            GradientButton(if (ent.isPro) "Manage" else "See PRO features") { go("premium") }
         }
     }
 }

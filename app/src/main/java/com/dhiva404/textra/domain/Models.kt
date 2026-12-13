@@ -84,6 +84,8 @@ sealed interface MappingAction {
     data class MultiTarget(val targets: List<Target>) : MappingAction
     data class Sequence(val steps: List<Step>) : MappingAction
     data class Delay(val ms: Long) : MappingAction
+    /** Two simultaneous pointers moving towards/away from each other (needs a multi-pointer backend). */
+    data class Pinch(val center: NormPoint, val startSpan: Float, val endSpan: Float, val durationMs: Long) : MappingAction
 }
 data class Step(val action: MappingAction, val delayAfterMs: Long = 0)
 

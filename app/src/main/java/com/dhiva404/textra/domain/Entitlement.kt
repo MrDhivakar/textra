@@ -52,5 +52,7 @@ object Limits {
     fun advancedJoystick(e: Entitlement) = e.isPro      // smoothing, return-to-center, max displacement
     fun allCrosshairs(e: Entitlement) = e.isPro
     fun premiumThemes(e: Entitlement) = e.isPro
+    fun liveHud(e: Entitlement) = e.isPro
+    fun maxScripts(e: Entitlement) = if (e.isPro) 50 else 3
     fun showAds(e: Entitlement) = !e.isPro
 }

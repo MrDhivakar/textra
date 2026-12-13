@@ -11,4 +11,8 @@ interface IInputService {
 
     // Human readable result of the last failure (empty when none).
     String lastError() = 2;
+
+    // Read-only frame timing of ONE app (fixed commands: dumpsys SurfaceFlinger --list / --latency <layer>).
+    // Returns the raw latency table, or an empty string when no layer/data exists. pkg must be a plain package name.
+    String surfaceLatency(String pkg) = 3;
 }
