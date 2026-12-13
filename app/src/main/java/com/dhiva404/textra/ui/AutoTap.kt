@@ -62,12 +62,12 @@ fun AutoTapScreen(onBack: () -> Unit, go: (String) -> Unit) {
     }
 
     ScreenScaffold("Auto tap & scripts", onBack, banner = true) {
-        Muted("Record taps and swipes, add pinch gestures, then replay them with optional random variation. Scripts run through TEXTRA's input backend (Accessibility or Shizuku).")
+        Muted("Record taps and swipes, add pinch gestures, then replay them with optional random variation. Scripts run through TEXTRA's input backend (activated through Shizuku).")
         Warn("Some games forbid automation. Use scripts only where the game's rules allow it; TEXTRA does not hide itself from games.")
 
         GlassCard {
             StatusRow("Overlay permission", canDraw, if (canDraw) "Granted" else "Needed to show the stop/pause controls over your game")
-            StatusRow("Input backend", backendOk, if (backendOk) app.engine.active().name else "Enable Accessibility or connect Shizuku (Tools > Input engine status)")
+            StatusRow("Input backend", backendOk, if (backendOk) app.engine.active().name else "Activate TEXTRA first (Settings > Activation)")
             if (!canDraw) Button(onClick = { ctx.startActivity(OverlayController.permissionIntent(ctx)) }) { Text("Grant overlay permission") }
             if (!backendOk) OutlinedButton(onClick = { go("input_status") }) { Text("Open input engine status") }
         }

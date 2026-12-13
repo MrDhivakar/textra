@@ -50,6 +50,20 @@ class InputService : IInputService.Stub() {
         } catch (t: Throwable) { error = "surfaceLatency failed: ${t.javaClass.simpleName}: ${t.message}"; "" }
     }
 
+    /** Read-only: one fixed `dumpsys activity activities` call, parsed for the resumed activity's package name. */
+    override fun foregroundPackage(): String = try {
+        com.dhiva404.textra.domain.ForegroundParser.parse(run("dumpsys", "activity", "activities"))
+    } catch (t: Throwable) { error = "foregroundPackage failed: ${t.javaClass.simpleName}: ${t.message}"; "" }
+
+    override fun servicePid(): Int = android.os.Process.myPid()
+
+    /** Only the two developer overlays are allowed; the value is forced to 0/1 and passed as separate argv entries. */
+    override fun setSystemSetting(key: String, value: Int): Boolean {
+        if (key != "show_touches" && key != "pointer_location") { error = "Setting not allowed: $key"; return false }
+        return try { run("settings", "put", "system", key, if (value != 0) "1" else "0"); true }
+        catch (t: Throwable) { error = "setSystemSetting failed: ${t.javaClass.simpleName}: ${t.message}"; false }
+    }
+
     private fun run(vararg cmd: String): String {
         val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
         val out = p.inputStream.bufferedReader().use { r ->

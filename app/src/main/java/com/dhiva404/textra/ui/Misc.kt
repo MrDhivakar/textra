@@ -56,7 +56,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     val titles = listOf("Design your controls", "Floating controls, your rules", "Private and honest")
     val texts = listOf(
         "Place buttons, sticks and gestures on a canvas. Positions are saved as percentages so layouts follow your screen size and rotation.",
-        "Controls float over your game only when you start them, with a permission you grant and can revoke. Keyboard and mouse use the same engine.",
+        "Controls float over your game only when you start them, with a permission you grant and can revoke. TEXTRA asks for just two things: overlay and activation.",
         "Everything stays on your device. TEXTRA tells you plainly when a backend can't do something, and never pretends an input worked.",
     )
     val a = MaterialTheme.colorScheme.primary; val b = MaterialTheme.colorScheme.secondary
@@ -127,7 +127,7 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit) {
             Muted("Off (default): 0-100% means the full physical screen, which matches how games place their buttons.")
             SwitchRow("Hide controls when the game is not in front", s.autoHideOutsideGame) { v -> scope.launch { app.settings.setAutoHide(v) } }
             SwitchRow("Start floating controls when a game with a profile opens", s.autoStartOnGame) { v -> scope.launch { app.settings.setAutoStartOnGame(v) } }
-            Muted("Needs the Accessibility service (to see which app is in front, package name only) and the overlay permission. Off by default.")
+            Muted("Uses the overlay permission and TEXTRA\u2019s activation (the app in front is read through Shizuku, package name only). Off by default.")
             SwitchRow("Do Not Disturb while a profile game is open", s.dndInGame) { v ->
                 if (v && !app.tracker.dndAllowed()) ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
                 else scope.launch { app.settings.setDndInGame(v) }
@@ -143,10 +143,9 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit) {
         GlassCard {
             SectionTitle("Setup")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { go("permissions") }) { Text("Permissions") }
+                OutlinedButton(onClick = { go("activation") }) { Text("Activation") }
                 OutlinedButton(onClick = { go("input_status") }) { Text("Input status") }
             }
-            TextButton(onClick = { scope.launch { app.settings.setOnboardingDone(false); go("onboarding") } }) { Text("Show intro again") }
         }
     }
 }
@@ -155,9 +154,9 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit) {
 fun PrivacyScreen(onBack: () -> Unit) = ScreenScaffold("Privacy policy", onBack) {
     listOf(
         "Local first" to "Your profiles, bindings and settings are stored only on your device. There is no account and no TEXTRA server.",
-        "Accessibility service" to "Used to (1) perform the taps, swipes and gestures you configure, (2) receive only the physical keys you bound in the active profile while mapping runs - other keys pass through untouched and no key is stored or logged, and (3) read the package name of the foreground app to show or hide your controls. It does not read screen content, passwords or text you type.",
+        "Permissions" to "TEXTRA asks for only two things: \u201cDisplay over other apps\u201d (to draw the floating controls) and activation through Shizuku (to inject the touches you configure). There is no accessibility service and no notification prompt.",
         "Overlay" to "Floating controls and the crosshair are drawn with the “Display over other apps” permission you grant. They never capture touches outside their own small windows.",
-        "Shizuku" to "If you choose to use Shizuku, TEXTRA asks it to start a small service that injects the touch events you configure. TEXTRA runs no other commands and never silently.",
+        "Shizuku" to "TEXTRA asks Shizuku to start a small service that (1) injects the touch events you configure, (2) reads the package name of the app in front (read-only, to show or hide your controls) and (3) toggles the \u201cShow touches\u201d / \u201cPointer location\u201d developer overlays when you switch them on in Settings. It never reads screen content and runs no other commands.",
         "Advertising" to "Free users see Google AdMob ads. Before ads are requested, Google's consent form is shown where required. AdMob may use the advertising ID. PRO removes ads.",
         "Purchases" to "Subscriptions are processed by Google Play. TEXTRA only receives purchase status from Google Play.",
         "Network" to "Besides ads and billing, TEXTRA contacts the internet only when you press “Measure connection latency” (a TCP connection to one.one.one.one:443).",
@@ -177,7 +176,7 @@ fun AboutScreen(onBack: () -> Unit) = ScreenScaffold("About TEXTRA", onBack) {
     }
     GlassCard {
         SectionTitle("What TEXTRA does and doesn't do")
-        listOf("Maps on-screen controls, keyboard and mouse to touch actions through one shared engine.",
+        listOf("Maps on-screen controls (and the mouse capture pad) to touch actions through one shared engine.",
             "Reports honestly when a device or backend can't do something (for example simultaneous multi-touch).",
             "Sensitivity values scale TEXTRA's own mapped movement; they don't change system or in-game sensitivity.",
             "It doesn't boost FPS, overclock hardware, reduce touch latency or improve network ping.",

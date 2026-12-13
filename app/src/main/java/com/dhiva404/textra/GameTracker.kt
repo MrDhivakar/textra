@@ -2,14 +2,14 @@ package com.dhiva404.textra
 
 import android.app.NotificationManager
 import com.dhiva404.textra.domain.*
-import com.dhiva404.textra.input.TextraAccessibilityService
+import com.dhiva404.textra.input.ForegroundMonitor
 import com.dhiva404.textra.overlay.OverlayController
 import com.dhiva404.textra.ui.DeviceInfo
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 /**
- * Reacts to "a game with a TEXTRA profile came to the front" (package name from the Accessibility service, nothing else).
+ * Reacts to "a game with a TEXTRA profile came to the front" (package name read through the Shizuku service, nothing else).
  * Each behaviour is an opt-in setting and does nothing while it is off:
  *  - game mode: start that profile's floating controls,
  *  - Do Not Disturb while playing (needs the user-granted Notification Policy access; the previous mode is restored),
@@ -27,7 +27,7 @@ class GameTracker(private val app: TextraApp) {
 
     fun start() {
         app.appScope.launch { _sessions.value = SessionJson.fromJson(app.profiles.setting(KEY)) }
-        app.appScope.launch { TextraAccessibilityService.foreground.collect { runCatching { onForeground(it) } } }
+        app.appScope.launch { ForegroundMonitor.foreground.collect { runCatching { onForeground(it) } } }
         app.appScope.launch { app.settings.flow.map { it.dndInGame }.distinctUntilChanged().collect { if (!it) restoreDnd() } }
         app.appScope.launch { app.settings.flow.map { it.sessionLog }.distinctUntilChanged().collect { if (!it) endSession() } }
     }

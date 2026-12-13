@@ -82,7 +82,6 @@ fun OverlayManagerScreen(onBack: () -> Unit, go: (String) -> Unit) {
     var explain by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { while (true) { canDraw = OverlayController.canDraw(ctx); delay(1000) } }
-    val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     ScreenScaffold("Floating overlay", onBack, banner = true) {
         GlassCard {
@@ -98,8 +97,7 @@ fun OverlayManagerScreen(onBack: () -> Unit, go: (String) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = !st.running && active > 0, onClick = {
                     if (!canDraw) explain = true else {
-                        if (Build.VERSION.SDK_INT >= 33) notif.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        if (!app.engine.anyAvailable()) msg = "No input backend is connected yet - controls will show, but taps won't be injected. See Input status."
+                                        if (!app.engine.anyAvailable()) msg = "No input backend is connected yet - controls will show, but taps won't be injected. See Input status."
                         OverlayController.start(ctx, active)
                     }
                 }) { Text("Start controls") }
@@ -107,7 +105,7 @@ fun OverlayManagerScreen(onBack: () -> Unit, go: (String) -> Unit) {
             }
             if (profiles.isEmpty()) Warn("Create a profile first (Mapping tab).")
             msg?.let { Warn(it) }
-            Muted("Use the round “T” bubble on screen to toggle mapping, hide controls, edit the layout or close. Controls hide automatically when the profile's game is not in front (needs the Accessibility service) and mapping stops when the game closes.")
+            Muted("Use the round “T” bubble on screen to toggle mapping, hide controls, edit the layout or close. Controls hide automatically when the profile's game is not in front and mapping stops when the game closes.")
         }
         GlassCard {
             SectionTitle("Appearance")

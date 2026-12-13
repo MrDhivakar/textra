@@ -38,7 +38,7 @@ class ScriptRunner(
     fun start(script: AutomationScript): Boolean {
         if (job?.isActive == true) return false
         if (script.steps.isEmpty() && script.launchPackage == null) { _state.value = RunState(message = "Script has no steps"); return false }
-        if (!backendReady()) { _state.value = RunState(message = "No input backend connected (enable Accessibility or connect Shizuku)"); return false }
+        if (!backendReady()) { _state.value = RunState(message = "TEXTRA is not activated yet (open Settings > Activation)"); return false }
         paused.value = false
         _state.value = RunState(true, false, script.name, 0, "Running")
         job = scope.launch { play(script) }

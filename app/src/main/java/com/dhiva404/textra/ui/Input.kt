@@ -26,7 +26,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dhiva404.textra.domain.*
-import com.dhiva404.textra.input.TextraAccessibilityService
 import kotlinx.coroutines.launch
 
 private fun modsOf(e: android.view.KeyEvent): Int {
@@ -49,7 +48,6 @@ fun KeyboardScreen(onBack: () -> Unit, go: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val (profiles, active, pick) = rememberProfiles()
     val devices by rememberInputDevices()
-    val a11y by TextraAccessibilityService.connected.collectAsState()
     var els by remember { mutableStateOf<List<MappingElement>?>(null) }
     var keys by remember { mutableStateOf<List<KeyBinding>>(emptyList()) }
     var msg by remember { mutableStateOf<String?>(null) }
@@ -66,10 +64,9 @@ fun KeyboardScreen(onBack: () -> Unit, go: (String) -> Unit) {
     ScreenScaffold("Keyboard mapping", onBack) {
         GlassCard {
             SectionTitle("Where keyboard mapping works")
-            Muted("A normal Android app only receives physical-keyboard keys for its own windows. TEXTRA can also receive the keys you bound while mapping is running, through its Accessibility service (key filtering). All other keys pass straight through, and no key is stored or logged. Without that service, keys only work inside TEXTRA.")
-            StatusRow("Accessibility service", a11y, if (a11y) "Key filtering available" else "Not enabled - open Input status")
+            Muted("TEXTRA only asks for two permissions (overlay + activation), so physical-keyboard keys are received inside TEXTRA\u2019s own windows only. Use the on-screen floating controls while playing in other apps.")
             StatusRow("Gamepads detected", devices.any { it.second.contains("gamepad") }, devices.filter { it.second.contains("gamepad") }.joinToString { it.first }.ifBlank { "none connected" })
-            Muted("Gamepad buttons and the D-pad arrive as normal key codes, so they can be bound like keys (press the button in the binding dialog). Analog sticks are not key events: Android does not give them to the Accessibility service, so they cannot drive the on-screen joystick in other apps.")
+            Muted("Gamepad buttons and the D-pad arrive as normal key codes, so they can be bound like keys (press the button in the binding dialog). Analog sticks are not key events, so they cannot drive the on-screen joystick.")
             StatusRow("Keyboards detected", devices.any { it.second.contains("keyboard") }, devices.filter { it.second.contains("keyboard") }.joinToString { it.first }.ifBlank { "none connected" })
         }
         GlassCard {

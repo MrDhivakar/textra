@@ -44,7 +44,7 @@ class TextraApp : Application() {
         return runCatching { startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
     val fps by lazy {
-        FpsMonitor(appScope, { engine.shizuku }, TextraAccessibilityService.foreground,
+        FpsMonitor(appScope, { engine.shizuku }, ForegroundMonitor.foreground,
             settings.flow.map { it.fpsEnabled }, packageName).also { it.start() }
     }
     val tracker by lazy { GameTracker(this) }
@@ -53,10 +53,10 @@ class TextraApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        KeyRouter.runtime = runtime
         automation // start loading saved scripts
         tracker.start() // game mode / Do Not Disturb / session log (each opt-in)
         fps // FPS monitor idles unless the user switches it on
+        ForegroundMonitor.start(appScope) { engine.shizuku } // which app is in front (via the Shizuku service, no accessibility)
         runCatching {
             // Auto-connect the Shizuku input service once Shizuku is reachable and TEXTRA is authorized.
             Shizuku.addBinderReceivedListenerSticky { appScope.launch { if (ShizukuHelper.hasPermission()) engine.shizuku.connect() } }

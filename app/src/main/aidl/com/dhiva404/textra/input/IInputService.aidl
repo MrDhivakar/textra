@@ -15,4 +15,13 @@ interface IInputService {
     // Read-only frame timing of ONE app (fixed commands: dumpsys SurfaceFlinger --list / --latency <layer>).
     // Returns the raw latency table, or an empty string when no layer/data exists. pkg must be a plain package name.
     String surfaceLatency(String pkg) = 3;
+
+    // Package name of the app currently in front (read-only: parsed from `dumpsys activity activities`). Empty when unknown.
+    String foregroundPackage() = 4;
+
+    // Process id of this service (shown on the Settings screen).
+    int servicePid() = 5;
+
+    // Toggles ONLY the two developer overlays "show_touches" / "pointer_location" (anything else is refused).
+    boolean setSystemSetting(String key, int value) = 6;
 }

@@ -36,6 +36,9 @@ object ShizukuHelper {
         else -> ShizukuState.NOT_INSTALLED
     }
 
+    /** Shizuku server API version (Settings > Service monitoring), -1 when unknown. */
+    fun serverVersion(): Int = try { if (isRunning()) Shizuku.getVersion() else -1 } catch (e: Throwable) { -1 }
+
     fun requestPermission() { try { Shizuku.requestPermission(REQUEST_CODE) } catch (_: Throwable) {} }
 
     /** uid of the Shizuku server: 2000 = started via ADB (shell), 0 = root, -1 = unknown. */
@@ -57,12 +60,15 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
     private val autoId = AtomicInteger(200)
     @Volatile private var service: IInputService? = null
     @Volatile var lastError: String = ""; private set
+    /** SystemClock.elapsedRealtime() when the input service connected, 0 when not connected (Settings > Service monitoring). */
+    @Volatile var connectedAt: Long = 0L; private set
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             service = if (binder != null && binder.pingBinder()) IInputService.Stub.asInterface(binder) else null
+            connectedAt = if (service != null) SystemClock.elapsedRealtime() else 0L
         }
-        override fun onServiceDisconnected(name: ComponentName?) { service = null; ptrs.clear() }
+        override fun onServiceDisconnected(name: ComponentName?) { service = null; connectedAt = 0L; ptrs.clear() }
     }
 
     override fun isAvailable() = service != null && ShizukuHelper.hasPermission()
@@ -71,6 +77,23 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
     suspend fun surfaceLatency(pkg: String): Pair<String, String> = withContext(Dispatchers.IO) {
         val s = service ?: return@withContext "" to "Shizuku input service is not connected"
         try { s.surfaceLatency(pkg) to s.lastError() } catch (t: Throwable) { "" to "Shizuku service error: ${t.message}" }
+    }
+
+    /** Package name of the app in front, read by the Shizuku service. Empty when unknown / not connected. */
+    suspend fun foregroundPackage(): String = withContext(Dispatchers.IO) {
+        val s = service ?: return@withContext ""
+        try { s.foregroundPackage() } catch (_: Throwable) { "" }
+    }
+
+    suspend fun servicePid(): Int = withContext(Dispatchers.IO) {
+        val s = service ?: return@withContext -1
+        try { s.servicePid() } catch (_: Throwable) { -1 }
+    }
+
+    /** "Show touches" / "Pointer location" developer overlays (only these two keys are accepted by the service). */
+    suspend fun setTouchOverlay(key: String, on: Boolean): Boolean = withContext(Dispatchers.IO) {
+        val s = service ?: return@withContext false
+        try { s.setSystemSetting(key, if (on) 1 else 0) } catch (_: Throwable) { false }
     }
 
     override suspend fun connect(): Boolean {
@@ -92,7 +115,7 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
             val args = Shizuku.UserServiceArgs(ComponentName(ctx.packageName, InputService::class.java.name)).processNameSuffix("input")
             Shizuku.unbindUserService(args, connection, true)
         } catch (_: Throwable) {}
-        service = null
+        service = null; connectedAt = 0L
     }
 
     override fun getCapabilities(): BackendCapabilities {
@@ -202,6 +225,6 @@ class AdbBackend(private val shizuku: ShizukuBackend) : InputBackend by shizuku 
         val base = shizuku.getCapabilities()
         return if (ShizukuHelper.serverUid() == 2000) base.copy(notes = "Shizuku is running with ADB (shell) authorization. " + base.notes)
         else base.copy(canTap = false, canSwipe = false, canContinuousTouch = false, canMultiTouch = false, maxSimultaneousPointers = 0,
-            notes = "TEXTRA does not embed its own ADB client. ADB activation = start Shizuku over (wireless) ADB, see ADB setup. Currently Shizuku is not running as ADB.")
+            notes = "Activate TEXTRA first (Settings > Activation): Shizuku must be running via ADB.")
     }
 }

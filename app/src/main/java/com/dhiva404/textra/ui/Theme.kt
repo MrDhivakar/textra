@@ -41,13 +41,20 @@ import com.google.android.gms.ads.AdView
 import kotlin.math.cos
 import kotlin.math.sin
 
-val Cyan = Color(0xFF00E5FF)
-val Violet = Color(0xFF8B5CF6)
-val Panel = Color(0xFF10161D)
+val Mint = Color(0xFF21F0A8)
+val MintSoft = Color(0xFF7FE8C6)
+val DeepGreen = Color(0xFF1B5E4B)
+val Bg = Color(0xFF0A0E0F)
+val Panel = Color(0xFF1A2123)
+val PanelDark = Color(0xFF111718)
+val TextMuted = Color(0xFF8E9A9B)
+// Kept so the Studio canvas code keeps compiling (colours re-pointed to the mint palette).
+val Cyan = Mint
+val Violet = Color(0xFFFFC857)
 
 data class ThemeDef(val id: String, val name: String, val primary: Color, val secondary: Color, val pro: Boolean)
 val Themes = listOf(
-    ThemeDef("default", "TEXTRA Neon", Cyan, Violet, false),
+    ThemeDef("default", "TEXTRA Mint", Mint, MintSoft, false),
     ThemeDef("ember", "Ember", Color(0xFFFF9F43), Color(0xFFFF4D6D), true),
     ThemeDef("aurora", "Aurora", Color(0xFF2EE6A6), Color(0xFF38BDF8), true),
     ThemeDef("crimson", "Crimson", Color(0xFFFF4D8D), Color(0xFF9B5CFF), true),
@@ -57,9 +64,9 @@ val Themes = listOf(
 fun TextraTheme(themeId: String = "default", content: @Composable () -> Unit) {
     val t = Themes.firstOrNull { it.id == themeId } ?: Themes[0]
     val scheme = darkColorScheme(
-        primary = t.primary, secondary = t.secondary, background = Color.Black, surface = Color(0xFF0B0F14),
-        onPrimary = Color.Black, onSecondary = Color.White, onBackground = Color.White, onSurface = Color.White,
-        surfaceVariant = Panel, error = Color(0xFFFF6B6B),
+        primary = t.primary, secondary = t.secondary, background = Bg, surface = Panel,
+        onPrimary = Color.Black, onSecondary = Color.Black, onBackground = Color.White, onSurface = Color.White,
+        surfaceVariant = Panel, surfaceContainer = Panel, surfaceContainerHigh = Panel, error = Color(0xFFFF6B6B),
     )
     MaterialTheme(colorScheme = scheme, content = content)
 }
@@ -71,52 +78,53 @@ fun Context.app() = applicationContext as TextraApp
 
 @Composable
 fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
-    val p = MaterialTheme.colorScheme.primary
-    val s = MaterialTheme.colorScheme.secondary
-    Box(
-        modifier.fillMaxWidth().clip(shape)
-            .background(Brush.linearGradient(listOf(Color(0xFF16202C), Color(0xFF0B1118))))
-            .border(1.dp, Brush.linearGradient(listOf(p.copy(alpha = 0.55f), s.copy(alpha = 0.18f))), shape),
-    ) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content) }
+    val shape = RoundedCornerShape(26.dp)
+    Box(modifier.fillMaxWidth().clip(shape).background(Panel)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
 }
 
 @Composable
 fun ScreenScaffold(title: String, onBack: (() -> Unit)? = null, banner: Boolean = false, scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
-    val p = MaterialTheme.colorScheme.primary
-    val s = MaterialTheme.colorScheme.secondary
-    Column(
-        Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF070B12), Color.Black)))
-            .background(Brush.radialGradient(listOf(p.copy(alpha = 0.14f), Color.Transparent), center = Offset(0f, 0f), radius = 1100f))
-            .background(Brush.radialGradient(listOf(s.copy(alpha = 0.12f), Color.Transparent), center = Offset(1400f, 400f), radius = 1000f))
-            .statusBarsPadding(),
-    ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            else Spacer(Modifier.width(12.dp))
-            Text(title, style = TextStyle(brush = Brush.horizontalGradient(listOf(p, s)), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold))
+    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding()) {
+        if (onBack == null) BrandHeader()
+        else Row(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         val mod = Modifier.weight(1f).fillMaxWidth().let { if (scroll) it.verticalScroll(rememberScrollState()) else it }
-        Column(mod.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        Column(mod.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
         if (banner) BannerAd()
+    }
+}
+
+/** Logo + "By Dhiva 404" + live connection chip (same layout as the reference app's top bar). */
+@Composable
+fun BrandHeader() {
+    val app = appOf()
+    var on by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { while (true) { on = app.engine.anyAvailable(); kotlinx.coroutines.delay(1000) } }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        TextraLogo(44.dp)
+        Text("By Dhiva 404", Modifier.weight(1f), color = TextMuted, fontSize = 16.sp)
+        Surface(shape = RoundedCornerShape(50), color = if (on) Color(0xFF167050) else Color(0xFF3A2A2A)) {
+            Text(if (on) "ACTIVE" else "NOT ACTIVE", Modifier.padding(horizontal = 18.dp, vertical = 8.dp), fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                color = if (on) Color.White else Color(0xFFFFA8A8))
+        }
     }
 }
 
 @Composable fun SectionTitle(t: String) = Text(t, fontWeight = FontWeight.Bold, fontSize = 16.sp)
 
-/** Filled gradient call-to-action button (primary -> secondary). */
+/** Filled mint pill call-to-action button. */
 @Composable
 fun GradientButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    val p = MaterialTheme.colorScheme.primary
-    val s = MaterialTheme.colorScheme.secondary
+    val shape = RoundedCornerShape(50)
     Box(
-        modifier.clip(shape)
-            .background(if (enabled) Brush.horizontalGradient(listOf(p, s)) else Brush.horizontalGradient(listOf(Color(0xFF2A3440), Color(0xFF2A3440))))
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
+        modifier.clip(shape).background(if (enabled) MaterialTheme.colorScheme.primary else Color(0xFF2A3335))
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 24.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = if (enabled) Color.Black else Color(0xFF7A8794), fontWeight = FontWeight.Bold) }
+    ) { Text(text, color = if (enabled) Color.Black else Color(0xFF7A8788), fontWeight = FontWeight.Bold, fontSize = 17.sp) }
 }
 
 /** Square quick-action tile with an icon (Home dashboard). */
@@ -125,8 +133,7 @@ fun ActionTile(icon: ImageVector, label: String, modifier: Modifier = Modifier, 
     val shape = RoundedCornerShape(18.dp)
     val p = MaterialTheme.colorScheme.primary
     Column(
-        modifier.clip(shape).background(Brush.linearGradient(listOf(p.copy(alpha = 0.18f), Color(0xFF0B1118))))
-            .border(1.dp, p.copy(alpha = 0.30f), shape).clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 8.dp),
+        modifier.clip(shape).background(Panel).clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) { Icon(icon, label, tint = p); Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
 }
@@ -135,12 +142,12 @@ fun ActionTile(icon: ImageVector, label: String, modifier: Modifier = Modifier, 
 @Composable
 fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(16.dp)
-    Column(modifier.clip(shape).background(Color(0xFF0E151D)).border(1.dp, Color(0x22FFFFFF), shape).padding(12.dp)) {
+    Column(modifier.clip(shape).background(DeepGreen.copy(alpha = 0.55f)).padding(12.dp)) {
         Text(value, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
-        Text(label, fontSize = 11.sp, color = Color(0xFF9FB3C8))
+        Text(label, fontSize = 11.sp, color = TextMuted)
     }
 }
-@Composable fun Muted(t: String) = Text(t, fontSize = 12.sp, color = Color(0xFF9FB3C8))
+@Composable fun Muted(t: String) = Text(t, fontSize = 12.sp, color = TextMuted)
 @Composable fun Warn(t: String) = Text(t, fontSize = 12.sp, color = Color(0xFFFFC857))
 
 @Composable
@@ -159,7 +166,7 @@ fun ErrorState(msg: String, onRetry: (() -> Unit)? = null) =
 @Composable
 fun StatusRow(label: String, ok: Boolean?, detail: String = "") {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val c = when (ok) { true -> Color(0xFF2EE6A6); false -> Color(0xFFFF6B6B); null -> Color(0xFF9FB3C8) }
+        val c = when (ok) { true -> Color(0xFF2EE6A6); false -> Color(0xFFFF6B6B); null -> TextMuted }
         Box(Modifier.size(10.dp).background(c, RoundedCornerShape(5.dp)))
         Column { Text(label, fontSize = 14.sp); if (detail.isNotBlank()) Muted(detail) }
     }

@@ -37,7 +37,7 @@ private val Rows = listOf(
 )
 
 @Composable
-fun PremiumScreen(onBack: () -> Unit) {
+fun PremiumScreen(onBack: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val app = appOf()
     val scope = rememberCoroutineScope()
@@ -47,12 +47,15 @@ fun PremiumScreen(onBack: () -> Unit) {
     val s by rememberSettings()
     LaunchedEffect(Unit) { app.billing.start() }
 
-    ScreenScaffold("TEXTRA Premium", onBack) {
+    ScreenScaffold("My Account", onBack) {
         GlassCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextraLogo(48.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(if (ent.isPro) "You have TEXTRA PRO" else "You are on the Free plan", fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                TextraLogo(72.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(50), color = DeepGreen) {
+                        Text(if (ent.isPro) "TEXTRA PRO" else "TEXTRA Free", Modifier.padding(horizontal = 14.dp, vertical = 5.dp), color = Mint, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+                    Text(if (ent.isPro) "Thank you for supporting TEXTRA." else "Buy premium to get more features.", color = TextMuted, fontSize = 16.sp)
                     Muted(when (ent.source) {
                         EntitlementSource.PLAY_VERIFIED -> "Verified with Google Play"
                         EntitlementSource.PLAY_CACHED -> "Verified earlier; Google Play could not be reached (offline grace period)"
@@ -60,7 +63,6 @@ fun PremiumScreen(onBack: () -> Unit) {
                         EntitlementSource.NONE -> "No active subscription"
                     })
                 }
-                if (ent.isPro) ProBadge()
             }
         }
         GlassCard {
@@ -81,7 +83,8 @@ fun PremiumScreen(onBack: () -> Unit) {
             is BillingUi.Ready -> u.offers.forEach { o ->
                 GlassCard {
                     Text(if (o.plan == Plan.PRO_YEARLY) "PRO Yearly" else "PRO Monthly", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text(o.formattedPrice + "  /  " + periodLabel(o.billingPeriod))
+                    Text(o.formattedPrice + "  /  " + periodLabel(o.billingPeriod), fontSize = 18.sp)
+                    Rows.forEach { (f, _, pro) -> if (pro != "-") Text("●  $f: $pro", fontSize = 15.sp, color = TextMuted) }
                     Muted("Price shown by Google Play for your account. Renews automatically until cancelled.")
                     val owned = ent.isPro && ent.plan == o.plan
                     GradientButton(if (owned) "Current plan" else "Subscribe", enabled = !owned) { ctx.findActivity()?.let { app.billing.launchPurchase(it, o.productId) } }

@@ -1,21 +1,29 @@
 package com.dhiva404.textra.ui
 
+import android.app.Application
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.dhiva404.textra.domain.MappingProfile
-import com.dhiva404.textra.input.ShizukuHelper
-import com.dhiva404.textra.input.ShizukuState
-import com.dhiva404.textra.input.TextraAccessibilityService
+import com.dhiva404.textra.data.GameEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -28,94 +36,74 @@ suspend fun createProfileChecked(app: com.dhiva404.textra.TextraApp, name: Strin
     return app.profiles.create(name, pkg, starter = starter) to null
 }
 
+/** Home = connection status + plan + game library (same structure as the reference app). */
 @Composable
 fun HomeScreen(go: (String) -> Unit) {
     val ctx = LocalContext.current
     val app = appOf()
-    var snap by remember { mutableStateOf<DeviceSnapshot?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            try { snap = withContext(Dispatchers.IO) { DeviceInfo.read(ctx) }; error = null }
-            catch (e: Exception) { error = e.message ?: "Could not read device info" }
-            delay(5000)
-        }
-    }
-    val recent by app.profiles.observeRecent(4).collectAsState(initial = emptyList<MappingProfile>())
     val ent by rememberEntitlement()
-    val a11y by TextraAccessibilityService.connected.collectAsState()
-    var shizuku by remember { mutableStateOf(ShizukuState.NOT_INSTALLED) }
-    LaunchedEffect(Unit) { while (true) { shizuku = ShizukuHelper.state(ctx); delay(2000) } }
+    val meta by app.games.observe().collectAsState(initial = emptyMap<String, GameEntity>())
+    var installed by remember { mutableStateOf<List<GameApp>>(emptyList()) }
+    var on by remember { mutableStateOf(false) }
+    var openGame by remember { mutableStateOf<GameApp?>(null) }
+    LaunchedEffect(Unit) { installed = withContext(Dispatchers.IO) { GamesVM.queryGames(ctx.applicationContext as Application, true) } }
+    LaunchedEffect(Unit) { while (true) { on = app.engine.anyAvailable(); delay(1000) } }
+    val library = installed.filter { meta[it.pkg]?.favorite == true }
 
     ScreenScaffold("TEXTRA", banner = true) {
-        GlassCard {
+        // Connection status
+        GlassCard(Modifier.clickable { go("activation") }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                TextraLogo(60.dp)
+                Box(Modifier.size(38.dp).clip(CircleShape).background(if (on) Color(0xFF2EBD5B) else Color(0xFFB3463F)), contentAlignment = Alignment.Center) {
+                    Icon(if (on) Icons.Default.Check else Icons.Default.Add, null, tint = Color.Black)
+                }
                 Column(Modifier.weight(1f)) {
-                    Text("Welcome back", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
-                    Text("Ultimate Gaming Control Center", color = MaterialTheme.colorScheme.secondary, fontSize = 13.sp)
+                    Text(if (on) "Connected" else "Not activated", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    if (!on) Text("Tap to activate (takes a minute)", color = TextMuted, fontSize = 13.sp)
                 }
-                if (ent.isPro) ProBadge()
-            }
-            val st = snap
-            if (st != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("RAM free", "${st.ramAvailMb} MB", Modifier.weight(1f))
-                StatTile("Battery", st.batteryPct?.let { "$it%" } ?: "n/a", Modifier.weight(1f))
-                StatTile("Temp", st.batteryTempC?.let { "%.0f°C".format(it) } ?: "n/a", Modifier.weight(1f))
-                StatTile("Display", st.refreshHz?.let { "%.0f Hz".format(it) } ?: "n/a", Modifier.weight(1f))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = TextMuted)
             }
         }
-        SectionTitle("Quick access")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ActionTile(Icons.Default.Edit, "Mapping", Modifier.weight(1f)) { go("mapping") }
-            ActionTile(Icons.Default.Refresh, "Auto tap", Modifier.weight(1f)) { go("autotap") }
-            ActionTile(Icons.Default.Menu, "Floating", Modifier.weight(1f)) { go("overlay") }
-            ActionTile(Icons.Default.Add, "Crosshair", Modifier.weight(1f)) { go("crosshair") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ActionTile(Icons.Default.Info, "Monitor", Modifier.weight(1f)) { go("performance") }
-            ActionTile(Icons.Default.Settings, "Sensitivity", Modifier.weight(1f)) { go("sensitivity") }
-            ActionTile(Icons.Default.PlayArrow, "Games", Modifier.weight(1f)) { go("games") }
-            ActionTile(Icons.Default.Star, if (ent.isPro) "PRO" else "Go PRO", Modifier.weight(1f)) { go("premium") }
-        }
+        // Plan
         GlassCard {
-            SectionTitle("Input engine")
-            StatusRow("Accessibility backend", a11y, if (a11y) "Enabled" else "Not enabled")
-            StatusRow("Shizuku backend", shizuku == ShizukuState.READY, shizuku.name.lowercase().replace('_', ' '))
-            val b = app.engine.active()
-            Muted(if (b.isAvailable()) "Active: ${b.name}" else "No backend connected - open Input status")
-            OutlinedButton(onClick = { go("input_status") }) { Text("Input status") }
-        }
-        GlassCard {
-            SectionTitle("Recently used profiles")
-            if (recent.isEmpty()) Muted("None yet. Start floating controls from a profile and it will appear here.")
-            recent.forEach { p -> Text(p.name, Modifier.clickable { go("studio/${p.id}") }.padding(vertical = 4.dp)) }
-        }
-        GlassCard {
-            SectionTitle("Device")
-            val s = snap
-            when {
-                error != null -> Text("Error: $error", color = MaterialTheme.colorScheme.error)
-                s == null -> CircularProgressIndicator()
-                else -> {
-                    Text(s.model); Text(s.android)
-                    Text("RAM: ${s.ramAvailMb} MB free of ${s.ramTotalMb} MB")
-                    Text("Storage: %.1f GB free of %.1f GB".format(s.storageFreeGb, s.storageTotalGb))
-                    Text("Battery: ${s.batteryPct?.let { "$it%" } ?: "unavailable"}" + (s.batteryTempC?.let { "  •  %.1f °C".format(it) } ?: ""))
-                    Text("Display: ${s.resolution} @ ${s.refreshHz?.let { "%.0f Hz".format(it) } ?: "unknown"}")
-                    Muted("Values are read from Android APIs; nothing is estimated.")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Plan", color = TextMuted, fontSize = 16.sp)
+                    Text(if (ent.isPro) "PRO" else "Free", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                }
+                if (!ent.isPro) Surface(shape = RoundedCornerShape(50), color = DeepGreen, modifier = Modifier.clickable { go("premium") }) {
+                    Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.Add, null, tint = Mint); Text("Upgrade", color = Mint, fontSize = 16.sp)
+                    }
                 }
             }
         }
-        GlassCard {
-            SectionTitle("Input devices")
-            val d = snap?.inputDevices
-            if (d == null) Muted("Loading…") else if (d.isEmpty()) Muted("None detected") else d.forEach { Text(it) }
+        // Library
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("GAME LIBRARY", Modifier.weight(1f), color = TextMuted, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Surface(shape = RoundedCornerShape(50), color = Panel, modifier = Modifier.clickable { go("add_game") }) {
+                Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.Add, null); Text("Add Game", fontWeight = FontWeight.Bold)
+                }
+            }
         }
-        GlassCard {
-            SectionTitle("Premium")
-            Text(if (ent.isPro) "TEXTRA PRO active (${ent.plan.name.lowercase().replace('_', ' ')})" else "Free plan")
-            GradientButton(if (ent.isPro) "Manage" else "See PRO features") { go("premium") }
+        if (library.isEmpty()) GlassCard {
+            Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.PlayArrow, null, tint = Mint, modifier = Modifier.size(44.dp))
+                Text("No Games Yet!", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("Add your favorite games and enjoy playing with on-screen mapping and many other settings", color = TextMuted, textAlign = TextAlign.Center, fontSize = 16.sp)
+            }
         }
+        library.forEach { g ->
+            GlassCard(Modifier.clickable { openGame = g }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    g.icon?.let { Image(it, null, Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))) }
+                    Column(Modifier.weight(1f)) { Text(g.label, fontSize = 18.sp, fontWeight = FontWeight.Bold); Muted(g.pkg) }
+                    Icon(Icons.Default.PlayArrow, null, tint = Mint)
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
     }
+    openGame?.let { g -> StartGameSheet(g, go) { openGame = null } }
 }

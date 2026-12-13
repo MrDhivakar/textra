@@ -1,16 +1,11 @@
 package com.dhiva404.textra.input
 
+/** Single input path: the Shizuku user service (one MotionEvent stream, real multi-touch). No accessibility service. */
 class InputEngine(ctx: android.content.Context) {
-    val accessibility = AccessibilityBackend()
     val shizuku = ShizukuBackend(ctx.applicationContext)
     val adb: InputBackend = AdbBackend(shizuku)
-    val backends: List<InputBackend> = listOf(shizuku, adb, accessibility)
+    val backends: List<InputBackend> = listOf(shizuku, adb)
 
-    /** Shizuku is preferred (real multi-pointer stream); otherwise the accessibility gesture backend. */
-    fun active(): InputBackend = when {
-        shizuku.isAvailable() -> shizuku
-        accessibility.isAvailable() -> accessibility
-        else -> accessibility
-    }
-    fun anyAvailable() = shizuku.isAvailable() || accessibility.isAvailable()
+    fun active(): InputBackend = shizuku
+    fun anyAvailable() = shizuku.isAvailable()
 }

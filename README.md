@@ -13,7 +13,7 @@ Developer: Dhiva 404. Original branding and UI; functionality inspired by touch-
 domain/     models, bindings, joystick/sensitivity math, entitlement policy, JSON import/export (pure Kotlin)
 data/       Room v2 (+ migration 1→2), repositories, DataStore settings
 input/      InputBackend abstraction
-            AccessibilityBackend  (dispatchGesture: tap, swipe, multi-stroke, chained continuous strokes)
+            ForegroundMonitor     (package name of the app in front, read by the Shizuku service)
             ShizukuBackend + InputService (AIDL user service: ONE MotionEvent stream with all pointers → InputManager.injectInputEvent)
             AdbBackend            (status wrapper: Shizuku started via ADB, uid 2000)
             ActionExecutor        (coroutine scheduling + cancellation)
@@ -29,24 +29,31 @@ Home dashboard (real device data only) · Game library (package-visibility safe,
 Mapping Studio (drag, zoom/pan, grid + snap, alignment guides, undo/redo, preview, properties + coordinate editor, background screenshot,
 12 element types, Button/Joystick/Multi-target editors, presets, per-element test) · Sensitivity Studio · Floating overlay manager ·
 Keyboard mapping (key tester, modifiers, WASD default layout) · Mouse mapping (capture pad) · Crosshair designer · Performance monitor ·
-Profile manager (rename/duplicate/delete, JSON export/import, full backup/restore) · Input status, Shizuku setup, ADB setup, Permissions, Diagnostics ·
+Profile manager (rename/duplicate/delete, JSON export/import, full backup/restore) · Input status, Activation, Diagnostics ·
 Premium (Play Billing) · Settings · Privacy · About · Splash/onboarding.
 
-## What each backend can really do
-| | Accessibility | Shizuku (incl. ADB-started) |
-|---|---|---|
-| Tap / swipe | yes | yes |
-| Continuous touch (joystick) | chained 16 ms strokes (API 26+) | real touchDown/Move/Up |
-| Simultaneous multi-touch | up to `getMaxStrokeCount()` strokes in one gesture | up to 10 pointers in one MotionEvent stream |
-| Needs | enable service | Shizuku running + authorization |
+## Permissions: only two
+1. **Display over other apps** - asked once, on first launch (one card, one button).
+2. **Activation** - Shizuku running (started over wireless debugging / ADB) and authorizing TEXTRA's small input service (Settings > Activation).
+
+No accessibility service, no notification prompt, no storage/location/mic/camera. The Shizuku service does three fixed things:
+inject the touches you configure, read the package name of the app in front, and toggle the "Show touches" / "Pointer location" developer overlays.
+
+## What the backend can really do
+| | Shizuku (incl. ADB-started) |
+|---|---|
+| Tap / swipe | yes |
+| Continuous touch (joystick) | real touchDown/Move/Up |
+| Simultaneous multi-touch | up to 10 pointers in one MotionEvent stream |
+| Needs | Shizuku running + authorization |
 
 Multi-touch is **never** done with separate tap commands. Unsupported cases are reported (`Unsupported` / `Failed`) in the UI; nothing fakes success.
 `InputManager.injectInputEvent` is a hidden API – behaviour depends on Android version/OEM. Some games ignore injected touches; TEXTRA does not bypass anti-cheat.
 
 ## Input scope (deliberate limits)
-* **Keyboard:** global capture uses the Accessibility *key filtering* API; only keys bound in the active profile while mapping runs are consumed, nothing is logged.
+* **Keyboard:** without an accessibility service, physical keys are received inside TEXTRA's own windows only; use the on-screen floating controls in games.
 * **Mouse:** Android delivers mouse input only to the window under the pointer, so mapping works in TEXTRA's capture pad (e.g. split-screen), not inside other apps.
-* **Foreground game detection:** accessibility window events (package name only).
+* **Foreground game detection:** the Shizuku service reads the resumed activity's package name (`dumpsys activity activities`), every 1.5-5 s while connected.
 * **Sensitivity** scales TEXTRA's own mapped movement only. No FPS boosting, overclocking or ping claims; FPS is not shown because it is not measurable.
 
 ## Premium / ads configuration (no fake production IDs)
@@ -84,7 +91,7 @@ CI: `.github/workflows/android-build.yml` (push, PR, manual) → uploads the deb
   hide automation from games.
 - **Open an app first**: the chosen app is launched before cycle 1 (needs the overlay permission to start apps from the background).
 - Playback requires the overlay permission (so you always have Pause/Stop in the game) and an input backend
-  (Accessibility or Shizuku). Free plan: 3 scripts, Pro: 50.
+  (activated through Shizuku). Free plan: 3 scripts, Pro: 50.
 - Many games forbid automation and may detect or ban it. Use scripts only where the rules allow. Untested on real devices.
 
 ## Live HUD, game mode and UI (latest)
@@ -92,15 +99,14 @@ CI: `.github/workflows/android-build.yml` (push, PR, manual) → uploads the deb
 - **Live HUD (PRO)**: small always-on-top panel (Performance monitor > Live HUD) with real RAM, battery, battery temperature and
   screen refresh rate. FPS is shown as "not measurable": Android gives normal apps no supported way to read another app's FPS.
 - **Game mode** (Settings): when a game that has a TEXTRA profile comes to the front, its floating controls start automatically.
-  Needs Accessibility (package name only) + overlay permission. Off by default.
-- **UI**: gradient backdrop, glass cards with gradient borders, gradient call-to-action buttons, icon quick-action tiles and live stat tiles on Home.
+  Needs overlay permission + activation. Off by default.
+- **UI**: dark mint theme, flat rounded cards, floating pill navigation (Games / My Account / Settings), game library with Add Game, bottom-sheet Start Game with slide-to-start, Activation and Settings screens modelled on the reference screenshots.
   Not yet checked on a device; layout issues may need adjusting.
 
 ## Gamepad, FPS, Quick Settings, DND, session log
 
 - **Gamepad buttons**: A/B/X/Y, R1/R2, L-stick click, Start and the D-pad arrive as normal key codes, so they use the same
-  bindings as keys (Keyboard mapping > "Gamepad layout"). **Analog sticks are not key events** and Android does not give them to the
-  Accessibility service, so they cannot drive the on-screen joystick in other apps.
+  bindings as keys (Keyboard mapping > "Gamepad layout"). **Analog sticks are not key events** and Android does not deliver them as keys, so they cannot drive the on-screen joystick.
 - **Real FPS (Shizuku, opt-in)**: reads the frame timing of the app in front by running two fixed read-only commands through the
   Shizuku service (`dumpsys SurfaceFlinger --list`, `dumpsys SurfaceFlinger --latency <layer>`; no shell, validated package name).
   Shown only when the device reports frames; otherwise "unavailable". It measures FPS, it cannot raise it. Untested on real devices.

@@ -27,7 +27,7 @@ import com.dhiva404.textra.TextraApp
 import com.dhiva404.textra.data.AppSettings
 import com.dhiva404.textra.domain.*
 import com.dhiva404.textra.input.MappingRuntime
-import com.dhiva404.textra.input.TextraAccessibilityService
+import com.dhiva404.textra.input.ForegroundMonitor
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.min
@@ -111,7 +111,7 @@ class OverlayService : Service(), ControlCallbacks {
         OverlayController._state.value = OverlayController.State(true, profileId, userWantsMapping, true, false, "")
         rebuild()
         scope.launch { app.settings.flow.collectLatest { onSettings(it) } }
-        scope.launch { TextraAccessibilityService.foreground.collectLatest { applyGameState() } }
+        scope.launch { ForegroundMonitor.foreground.collectLatest { applyGameState() } }
         scope.launch { monitor() }
     }
 
@@ -132,7 +132,7 @@ class OverlayService : Service(), ControlCallbacks {
 
     private fun applyGameState() {
         val pkg = loaded?.profile?.packageName
-        val fg = TextraAccessibilityService.foreground.value
+        val fg = ForegroundMonitor.foreground.value
         inGame = pkg == null || !settings.autoHideOutsideGame || fg.isEmpty() || fg == pkg || fg == packageName
         val show = inGame && controlsVisible
         controlViews.keys.forEach { it.visibility = if (show || editMode) View.VISIBLE else View.GONE }
@@ -153,7 +153,7 @@ class OverlayService : Service(), ControlCallbacks {
             val screen = app.executor.screenSize()
             val landscape = screen.widthPx > screen.heightPx
             val status = when {
-                noBackend -> "No input backend connected (enable Accessibility or connect Shizuku)"
+                noBackend -> "TEXTRA is not activated yet (open Settings > Activation)"
                 prof != null && (prof.orientation == Orientation.LANDSCAPE) != landscape -> "Profile is ${prof.orientation.name.lowercase()}; rotate the screen"
                 editMode -> "Edit mode: drag controls"
                 !inGame -> "Waiting for the game to open"
@@ -304,7 +304,7 @@ class OverlayService : Service(), ControlCallbacks {
     /** Full-screen window that captures ONE finger and turns it into script steps. It consumes touches, so the game below does not react while recording. */
     private fun startRecorder() {
         if (recorderView != null) return
-        if (!app.engine.anyAvailable()) toast("Note: no input backend connected yet - you can record, but playback needs Accessibility or Shizuku")
+        if (!app.engine.anyAvailable()) toast("Note: no input backend connected yet - you can record, but playback needs TEXTRA to be activated (Settings > Activation)")
         val rec = TouchRecorder()
         val root = object : FrameLayout(this) {
             override fun onTouchEvent(e: MotionEvent): Boolean {

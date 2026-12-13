@@ -1,26 +1,34 @@
 package com.dhiva404.textra.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
-import kotlinx.coroutines.launch
+import com.dhiva404.textra.overlay.OverlayController
+import kotlinx.coroutines.delay
 
-private data class Tab(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+private data class Tab(val route: String, val label: String, val icon: ImageVector)
 private val tabs = listOf(
-    Tab("home", "Home", Icons.Default.Home), Tab("games", "Games", Icons.Default.PlayArrow),
-    Tab("mapping", "Mapping", Icons.Default.Edit), Tab("tools", "Tools", Icons.Default.Build),
-    Tab("profile", "Profile", Icons.Default.Person),
+    Tab("home", "Games", Icons.Default.PlayArrow),
+    Tab("premium", "My Account", Icons.Default.AccountCircle),
+    Tab("settings", "Settings", Icons.Default.Settings),
 )
 
 @Composable
@@ -28,7 +36,27 @@ fun TextraRoot() {
     val s by rememberSettings()
     val ent by rememberEntitlement()
     val theme = Themes.firstOrNull { it.id == s.themeId }?.takeIf { !it.pro || ent.isPro }?.id ?: "default"
-    TextraTheme(theme) { Surface(Modifier.fillMaxSize(), color = Color.Black) { AppNav() } }
+    TextraTheme(theme) { Surface(Modifier.fillMaxSize(), color = Bg) { PermissionGate { AppNav() } } }
+}
+
+/**
+ * Permission #1 of 2 (the other one is activation, see ActivationScreen): "Display over other apps".
+ * Same idea as the reference app: one clear card with a single "Grant Permission" button, nothing else is asked.
+ */
+@Composable
+private fun PermissionGate(content: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    var ok by remember { mutableStateOf(OverlayController.canDraw(ctx)) }
+    LaunchedEffect(Unit) { while (true) { ok = OverlayController.canDraw(ctx); delay(500) } }
+    if (ok) { content(); return }
+    Box(Modifier.fillMaxSize().background(Bg).navigationBarsPadding().padding(20.dp), contentAlignment = Alignment.BottomCenter) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Panel).padding(26.dp).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Overlay permission required", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Used to display an overlay on top of other apps; without this permission it won't work properly.", color = TextMuted, fontSize = 16.sp)
+            Spacer(Modifier.height(8.dp))
+            GradientButton("Grant Permission", Modifier.fillMaxWidth()) { ctx.startActivity(OverlayController.permissionIntent(ctx)) }
+        }
+    }
 }
 
 @Composable
@@ -36,7 +64,6 @@ private fun AppNav() {
     val nav = rememberNavController()
     val ctx = LocalContext.current
     val app = appOf()
-    val scope = rememberCoroutineScope()
     val back by nav.currentBackStackEntryAsState()
     val route = back?.destination?.route
     val isTab = tabs.any { it.route == route }
@@ -47,33 +74,19 @@ private fun AppNav() {
     }
     val up: () -> Unit = { nav.popBackStack() }
 
-    Scaffold(
-        containerColor = Color.Black,
-        bottomBar = {
-            if (isTab) NavigationBar(containerColor = Color(0xFF070B12), tonalElevation = 0.dp) {
-                tabs.forEach { t ->
-                    NavigationBarItem(
-                        selected = route == t.route, onClick = { go(t.route) }, icon = { Icon(t.icon, t.label) }, label = { Text(t.label) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color.Black, selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primary, unselectedIconColor = Color(0xFF7F93A8), unselectedTextColor = Color(0xFF7F93A8)),
-                    )
-                }
-            }
-        },
-    ) { pad ->
-        NavHost(nav, startDestination = "splash", modifier = Modifier.padding(pad)) {
-            composable("splash") {
-                SplashScreen { done -> nav.navigate(if (done) "home" else "onboarding") { popUpTo("splash") { inclusive = true } } }
-            }
-            composable("onboarding") {
-                OnboardingScreen { scope.launch { app.settings.setOnboardingDone(true) }; nav.navigate("home") { popUpTo("onboarding") { inclusive = true } } }
-            }
+    Box(Modifier.fillMaxSize().background(Bg)) {
+        NavHost(nav, startDestination = "splash", modifier = Modifier.fillMaxSize().padding(bottom = if (isTab) 110.dp else 0.dp)) {
+            composable("splash") { SplashScreen { _ -> nav.navigate("home") { popUpTo("splash") { inclusive = true } } } }
+            composable("onboarding") { OnboardingScreen { nav.navigate("home") { popUpTo("onboarding") { inclusive = true } } } }
             composable("home") { HomeScreen(::go) }
-            composable("games") { GamesScreen { go("game/$it") } }
+            composable("add_game") { AddGameScreen(up) }
+            composable("premium") { PremiumScreen() }
+            composable("settings") { SettingsHubScreen(::go) }
+            composable("app_settings") { SettingsScreen(up, ::go) }
             composable("game/{pkg}", listOf(navArgument("pkg") { type = NavType.StringType })) { e ->
                 GameDetailsScreen(e.arguments?.getString("pkg") ?: "", up, ::go)
             }
+            composable("games") { GamesScreen { go("game/$it") } }
             composable("mapping") { MappingScreen(::go) }
             composable("studio/{id}", listOf(navArgument("id") { type = NavType.LongType })) { e ->
                 val id = e.arguments?.getLong("id") ?: 0L
@@ -82,11 +95,11 @@ private fun AppNav() {
             composable("tools") { ToolsScreen(::go) }
             composable("profile") { ProfileTabScreen(::go) }
             composable("profiles") { ProfileManagerScreen(up, ::go) }
-            composable("premium") { PremiumScreen(up) }
-            composable("settings") { SettingsScreen(up, ::go) }
-            composable("permissions") { PermissionsScreen(up, ::go) }
-            composable("shizuku") { ShizukuSetupScreen(up, ::go) }
-            composable("adb") { AdbSetupScreen(up, ::go) }
+            // One activation screen replaces the old Permissions / Shizuku setup / ADB setup screens.
+            composable("activation") { ActivationScreen(up) }
+            composable("permissions") { ActivationScreen(up) }
+            composable("shizuku") { ActivationScreen(up) }
+            composable("adb") { ActivationScreen(up) }
             composable("input_status") { InputStatusScreen(up, ::go) }
             composable("diagnostics") { DiagnosticsScreen(up) }
             composable("privacy") { PrivacyScreen(up) }
@@ -101,6 +114,28 @@ private fun AppNav() {
             }
             composable("crosshair") { CrosshairScreen(up, ::go) }
             composable("performance") { PerformanceScreen(up, ::go) }
+        }
+        if (isTab) PillNav(route, ::go, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** Floating pill navigation: the selected item expands with its label (like the reference app). */
+@Composable
+private fun PillNav(current: String?, go: (String) -> Unit, modifier: Modifier) {
+    Row(
+        modifier.navigationBarsPadding().padding(bottom = 14.dp).clip(RoundedCornerShape(50)).background(Panel).padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        tabs.forEach { t ->
+            val sel = current == t.route
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(if (sel) DeepGreen else Color.Transparent)
+                    .clickable { go(t.route) }.padding(horizontal = if (sel) 22.dp else 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(t.icon, t.label, tint = Color.White)
+                if (sel) Text(t.label, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color.White)
+            }
         }
     }
 }
