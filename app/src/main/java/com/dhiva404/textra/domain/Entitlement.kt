@@ -59,6 +59,6 @@ object Limits {
     fun tapDurationRange(e: Entitlement): LongRange = if (e.isPro) 1L..1000L else 30L..200L
     fun tapIntervalRange(e: Entitlement): LongRange = if (e.isPro) 1L..1000L else 50L..500L
     fun tapDelayRange(e: Entitlement): LongRange = if (e.isPro) 0L..5000L else 0L..500L
-    fun timingHint(e: Entitlement) = if (e.isPro) "" else "Free: duration 30-200 ms, interval 50-500 ms. Upgrade to PRO for 1-1000 ms."
+    fun timingHint(e: Entitlement) = if (e.isPro) "" else "If you want a higher value, please upgrade to PRO ( min 1ms - max 1000ms ). Free: duration 30-200 ms, interval 50-500 ms."
     fun gameBarMonitoring(e: Entitlement) = true
 }

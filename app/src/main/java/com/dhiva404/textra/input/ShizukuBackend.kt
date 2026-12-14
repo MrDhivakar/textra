@@ -191,13 +191,20 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
     // ---- low level: must be called with mutex held
     private suspend fun send(action: Int): InjectionResult = withContext(Dispatchers.IO) {
         val s = service ?: return@withContext InjectionResult.Failed("Shizuku input service is not connected")
-        val ids = IntArray(ptrs.size).also { arr -> ptrs.keys.forEachIndexed { i, k -> arr[i] = slots[k] ?: 0 } }
-        val xs = FloatArray(ids.size) { ptrs[ids[it]]!!.x }
-        val ys = FloatArray(ids.size) { ptrs[ids[it]]!!.y }
+        // ptrs is keyed by the CALLER's pointer id (e.g. 1000), while the system needs the real slot id (0..31).
+        // Read both from the same entry so the two can never get out of step (this was the NullPointerException).
+        val entries = ptrs.entries.toList()
+        if (entries.isEmpty()) return@withContext InjectionResult.Failed("No pointer is down")
+        val ids = IntArray(entries.size) { slots[entries[it].key] ?: it }
+        val xs = FloatArray(entries.size) { entries[it].value.x }
+        val ys = FloatArray(entries.size) { entries[it].value.y }
         try {
             if (s.injectTouch(action, ids, xs, ys, downTime, SystemClock.uptimeMillis())) InjectionResult.Success
             else InjectionResult.Failed(s.lastError().ifBlank { "Injection rejected by the system (check Developer options > \"USB debugging (Security settings)\" on Xiaomi/HyperOS)" }.also { lastError = it })
-        } catch (t: Throwable) { InjectionResult.Failed("Shizuku service error: ${t.message}") }
+        } catch (t: Throwable) {
+            lastError = "Shizuku service error: ${t.javaClass.simpleName}: ${t.message}"
+            InjectionResult.Failed(lastError)
+        }
     }
 
     private fun indexOf(id: Int) = ptrs.keys.indexOf(id)

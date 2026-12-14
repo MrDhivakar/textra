@@ -23,7 +23,12 @@ class ActionExecutor(
 
     fun trigger(key: String, action: MappingAction): Job {
         jobs.remove(key)?.cancel()
-        val job = scope.launch { lastResult.value = run(action) }
+        val job = scope.launch {
+            // Never let an exception escape: it would cancel the whole scope / crash the app. Show it as a failure instead.
+            lastResult.value = try { run(action) }
+            catch (e: CancellationException) { throw e }
+            catch (t: Throwable) { InjectionResult.Failed("${t.javaClass.simpleName}: ${t.message}") }
+        }
         jobs[key] = job
         job.invokeOnCompletion { jobs.remove(key, job) }
         return job

@@ -222,7 +222,16 @@ class KeymapEditorView(
             ElementType.JOYSTICK -> panel.addView(label("Drag the circle to where your game's stick is. Size follows the control size in Settings.", 12f, 0xFF9AA8A9.toInt()))
             else -> {}
         }
-        Limits.timingHint(pro).takeIf { it.isNotEmpty() }?.let { panel.addView(label(it, 12f, mint).apply { setPadding(0, dp(8), 0, 0) }) }
+        Limits.timingHint(pro).takeIf { it.isNotEmpty() }?.let { hint ->
+            panel.addView(label(hint, 12f, mint).apply {
+                setPadding(0, dp(8), 0, 0)
+                // tap the hint to open TEXTRA's PRO screen
+                setOnClickListener {
+                    runCatching { context.startActivity(android.content.Intent(context, com.dhiva404.textra.MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
+                    onCancel()
+                }
+            })
+        }
 
         val actions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, 0) }
         fun btn(t: String, fill: Int, fg: Int, a: () -> Unit) = TextView(context).apply {

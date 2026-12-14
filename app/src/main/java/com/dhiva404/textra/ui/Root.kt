@@ -36,7 +36,7 @@ fun TextraRoot() {
     val s by rememberSettings()
     val ent by rememberEntitlement()
     val theme = Themes.firstOrNull { it.id == s.themeId }?.takeIf { !it.pro || ent.isPro }?.id ?: "default"
-    TextraTheme(theme) { Surface(Modifier.fillMaxSize(), color = Bg) { PermissionGate { AppNav() } } }
+    TextraTheme(theme) { Surface(Modifier.fillMaxSize(), color = Bg) { PermissionGate { WriteSettingsGate { AppNav() } } } }
 }
 
 /**
@@ -55,6 +55,30 @@ private fun PermissionGate(content: @Composable () -> Unit) {
             Text("Used to display an overlay on top of other apps; without this permission it won't work properly.", color = TextMuted, fontSize = 16.sp)
             Spacer(Modifier.height(8.dp))
             GradientButton("Grant Permission", Modifier.fillMaxWidth()) { ctx.startActivity(OverlayController.permissionIntent(ctx)) }
+        }
+    }
+}
+
+/**
+ * Second prompt (like Nebula Touch): "Modify system settings" is needed for the game bar brightness slider and orientation lock.
+ * Asked once after the overlay permission; "Later" skips it for this session and the game bar asks again when a slider is used.
+ */
+@Composable
+private fun WriteSettingsGate(content: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    var granted by remember { mutableStateOf(android.provider.Settings.System.canWrite(ctx)) }
+    var skipped by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { while (true) { granted = android.provider.Settings.System.canWrite(ctx); delay(500) } }
+    if (granted || skipped) { content(); return }
+    Box(Modifier.fillMaxSize().background(Bg).navigationBarsPadding().padding(20.dp), contentAlignment = Alignment.BottomCenter) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Panel).padding(26.dp).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Modify system settings", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Lets the in-game bar change screen brightness and lock the orientation while you play. Nothing else is changed.", color = TextMuted, fontSize = 16.sp)
+            Spacer(Modifier.height(8.dp))
+            GradientButton("Allow", Modifier.fillMaxWidth()) {
+                runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:${ctx.packageName}"))) }
+            }
+            TextButton(onClick = { skipped = true }, modifier = Modifier.fillMaxWidth()) { Text("Later") }
         }
     }
 }
