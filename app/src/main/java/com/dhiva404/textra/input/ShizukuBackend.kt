@@ -36,16 +36,26 @@ object ShizukuHelper {
         else -> ShizukuState.NOT_INSTALLED
     }
 
-    /** Diagnostics only: recent log lines about TEXTRA / Shizuku / crashes, read with shell rights through Shizuku. */
-    fun recentServiceLog(): String = try {
+    /** Diagnostics only: runs one command with shell rights through Shizuku and returns its output ("" on failure). */
+    private fun shell(vararg cmd: String): String = try {
         val m = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
         m.isAccessible = true
-        val p = m.invoke(null, arrayOf("logcat", "-d", "-t", "600"), null, null) as Process
+        val p = m.invoke(null, arrayOf(*cmd), null, null) as Process
         val text = p.inputStream.bufferedReader().use { it.readText() }
         runCatching { p.destroy() }
-        text.lines().filter { l -> l.contains("textra", true) || l.contains("AndroidRuntime") || l.contains("shizuku", true) }
-            .takeLast(12).joinToString("\n").take(900)
-    } catch (t: Throwable) { "" }
+        text
+    } catch (t: Throwable) { "shell failed: ${t.javaClass.simpleName}: ${t.cause?.message ?: t.message}" }
+
+    /** Diagnostics only: is TEXTRA's ":input" process alive, plus the relevant crash / Shizuku log lines (noise filtered out). */
+    fun recentServiceLog(): String {
+        val noise = listOf("MIUIInput", "BufferQueue", "MotionEvent", "InputDispatcher", "ViewRootImpl")
+        val keys = listOf("AndroidRuntime", "FATAL", "ShizukuServer", "UserService", "shizuku", "InputService", "ClassNotFound", "NoSuchMethod", "NoClassDef", "app_process", "DEBUG", "tombstone")
+        val procs = shell("ps", "-A").lines().filter { it.contains("textra") }.joinToString("\n") { it.trim().take(120) }
+        val log = shell("logcat", "-d", "-t", "4000").lines()
+            .filter { l -> noise.none { l.contains(it) } && keys.any { l.contains(it, true) } }
+            .takeLast(14).joinToString("\n") { it.take(220) }
+        return ("Processes:\n" + procs.ifBlank { "(no textra process found)" } + "\nLog:\n" + log.ifBlank { "(no crash/Shizuku lines)" }).take(1800)
+    }
 
     /** Shizuku server API version (Settings > Service monitoring), -1 when unknown. */
     fun serverVersion(): Int = try { if (isRunning()) Shizuku.getVersion() else -1 } catch (e: Throwable) { -1 }
