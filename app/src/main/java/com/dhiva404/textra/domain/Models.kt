@@ -58,6 +58,8 @@ data class MappingElement(
     val tapDelayMs: Long = 0,
     val swipeMs: Long = 250,
     val targets: List<Target> = emptyList(),
+    /** How long each tap keeps the finger down (Tap / Double tap / Repeat tap / Release tap). */
+    val tapDurationMs: Long = 50,
 ) {
     val hasSeparateControl: Boolean get() = ctrlX >= 0f && ctrlY >= 0f
     val controlX: Float get() = if (hasSeparateControl) ctrlX else x
@@ -75,9 +77,9 @@ data class MappingProfile(
 
 /** One shared action model used by floating controls and physical-input bindings. */
 sealed interface MappingAction {
-    data class Tap(val p: NormPoint) : MappingAction
-    data class DoubleTap(val p: NormPoint, val gapMs: Long = 80) : MappingAction
-    data class RepeatTap(val p: NormPoint, val intervalMs: Long, val maxCount: Int? = null) : MappingAction
+    data class Tap(val p: NormPoint, val durationMs: Long = 50) : MappingAction
+    data class DoubleTap(val p: NormPoint, val gapMs: Long = 80, val durationMs: Long = 50) : MappingAction
+    data class RepeatTap(val p: NormPoint, val intervalMs: Long, val maxCount: Int? = null, val durationMs: Long = 50) : MappingAction
     /** durationMs == null means "hold until cancelled" (e.g. key released). */
     data class Hold(val p: NormPoint, val durationMs: Long?) : MappingAction
     data class Swipe(val from: NormPoint, val to: NormPoint, val durationMs: Long) : MappingAction
@@ -93,14 +95,14 @@ data class Step(val action: MappingAction, val delayAfterMs: Long = 0)
 fun MappingElement.toAction(): MappingAction? {
     val p = NormPoint(x, y)
     val core: MappingAction = when (type) {
-        ElementType.TAP, ElementType.RELEASE -> MappingAction.Tap(p)
-        ElementType.DOUBLE_TAP -> MappingAction.DoubleTap(p)
-        ElementType.REPEAT_TAP -> MappingAction.RepeatTap(p, repeatIntervalMs)
+        ElementType.TAP, ElementType.RELEASE -> MappingAction.Tap(p, tapDurationMs)
+        ElementType.DOUBLE_TAP -> MappingAction.DoubleTap(p, 80, tapDurationMs)
+        ElementType.REPEAT_TAP -> MappingAction.RepeatTap(p, repeatIntervalMs, null, tapDurationMs)
         ElementType.HOLD -> MappingAction.Hold(p, holdMs.takeIf { it > 0 })
         ElementType.SWIPE -> MappingAction.Swipe(p, NormPoint(endX, endY), swipeMs)
         ElementType.KEYBOARD_BINDING, ElementType.MOUSE_BINDING -> MappingAction.Hold(p, null)
         ElementType.MULTI_TARGET -> MappingAction.MultiTarget(
-            (listOf(Target(p)) + targets.ifEmpty { listOf(Target(NormPoint(endX, endY))) }).flatMap { it.expand() }
+            (listOf(Target(p, holdMs = tapDurationMs)) + targets.ifEmpty { listOf(Target(NormPoint(endX, endY), holdMs = tapDurationMs)) }).flatMap { it.expand() }
         )
         ElementType.SEQUENCE -> {
             val all = listOf(Target(p)) + targets

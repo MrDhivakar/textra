@@ -23,6 +23,8 @@ data class AppSettings(
     val dndInGame: Boolean = false,
     val sessionLog: Boolean = false,
     val autoStartOnGame: Boolean = false,
+    val gameBarEnabled: Boolean = true,
+    val gameBarRight: Boolean = false,
     val themeId: String = "default",
     val crosshair: CrosshairConfig = CrosshairConfig(),
     val crosshairPresets: List<CrosshairPreset> = emptyList(),
@@ -45,6 +47,8 @@ class SettingsRepository(private val ctx: Context) {
         val dnd = booleanPreferencesKey("dnd_in_game")
         val sessionLog = booleanPreferencesKey("session_log")
         val autoStart = booleanPreferencesKey("auto_start_on_game")
+        val gameBar = booleanPreferencesKey("game_bar")
+        val gameBarRight = booleanPreferencesKey("game_bar_right")
         val theme = stringPreferencesKey("theme")
         val crosshair = stringPreferencesKey("crosshair")
         val crosshairPresets = stringPreferencesKey("crosshair_presets")
@@ -67,6 +71,8 @@ class SettingsRepository(private val ctx: Context) {
             dndInGame = p[K.dnd] ?: false,
             sessionLog = p[K.sessionLog] ?: false,
             autoStartOnGame = p[K.autoStart] ?: false,
+            gameBarEnabled = p[K.gameBar] ?: true,
+            gameBarRight = p[K.gameBarRight] ?: false,
             themeId = p[K.theme] ?: "default",
             crosshair = CrosshairConfig.parse(p[K.crosshair]),
             crosshairPresets = CrosshairPresets.decode(p[K.crosshairPresets]),
@@ -91,6 +97,8 @@ class SettingsRepository(private val ctx: Context) {
     suspend fun setDndInGame(v: Boolean) = set(K.dnd, v)
     suspend fun setSessionLog(v: Boolean) = set(K.sessionLog, v)
     suspend fun setAutoStartOnGame(v: Boolean) = set(K.autoStart, v)
+    suspend fun setGameBar(v: Boolean) = set(K.gameBar, v)
+    suspend fun setGameBarRight(v: Boolean) = set(K.gameBarRight, v)
     suspend fun setTheme(v: String) = set(K.theme, v)
     suspend fun setCrosshair(c: CrosshairConfig) = set(K.crosshair, c.toJson().toString())
     suspend fun setCrosshairPresets(l: List<CrosshairPreset>) = set(K.crosshairPresets, CrosshairPresets.encode(l))

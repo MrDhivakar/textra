@@ -26,6 +26,9 @@ private fun describe(r: InjectionResult?) = when (r) {
     is InjectionResult.Unsupported -> "Unsupported: ${r.reason}"
     is InjectionResult.Failed -> "Failed: ${r.reason}"
 }
+private fun hint(r: InjectionResult?): String? =
+    if (r is InjectionResult.Failed && r.reason.contains("rejected", ignoreCase = true))
+        "Xiaomi / HyperOS: Settings > Additional settings > Developer options > turn on \"USB debugging (Security settings)\" (needs a SIM / Mi account), then test again." else null
 private fun yn(b: Boolean) = if (b) "yes" else "no"
 
 private fun copy(ctx: Context, label: String, text: String) =
@@ -48,10 +51,11 @@ fun ActivationScreen(onBack: () -> Unit) {
     var state by remember { mutableStateOf(ShizukuState.NOT_INSTALLED) }
     var connected by remember { mutableStateOf(false) }
     var overlay by remember { mutableStateOf(false) }
+    var writeOk by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         while (true) {
-            state = ShizukuHelper.state(ctx); connected = app.engine.shizuku.isAvailable(); overlay = OverlayController.canDraw(ctx)
+            state = ShizukuHelper.state(ctx); connected = app.engine.shizuku.isAvailable(); overlay = OverlayController.canDraw(ctx); writeOk = Settings.System.canWrite(ctx)
             delay(1000)
         }
     }
@@ -72,6 +76,10 @@ fun ActivationScreen(onBack: () -> Unit) {
                 ShizukuState.READY -> "Starting TEXTRA's input service..."
             })
             if (!overlay) GradientButton("Grant overlay permission") { open(ctx, OverlayController.permissionIntent(ctx)) }
+            StatusRow("Modify system settings", writeOk, if (writeOk) "Granted (brightness slider, orientation lock)" else "Optional: needed for the game bar brightness slider and orientation lock")
+            if (!writeOk) GradientButton("Allow modify system settings") {
+                open(ctx, Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+            }
         }
         GlassCard {
             Text("Start via Shizuku", fontSize = 22.sp(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
@@ -141,6 +149,7 @@ fun InputStatusScreen(onBack: () -> Unit, go: (String) -> Unit) {
                     app.executor.trigger("test", MappingAction.MultiTarget(listOf(Target(NormPoint(0.3f, 0.5f), holdMs = 300), Target(NormPoint(0.7f, 0.5f), holdMs = 300)))).join(); pending = false } }) { Text("Test 2-finger") }
             }
             Text(describe(last), color = if (last is InjectionResult.Success) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary)
+            hint(last)?.let { Muted(it) }
             Muted("Not verified on every device: some games and secure screens ignore injected touches.")
         }
         OutlinedButton(onClick = { go("activation") }, Modifier.fillMaxWidth()) { Text("Activation") }

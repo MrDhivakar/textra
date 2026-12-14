@@ -116,3 +116,11 @@ CI: `.github/workflows/android-build.yml` (push, PR, manual) → uploads the deb
   you leave the game (if the app process is killed mid-game, restore it by hand).
 - **Game session log** (opt-in): every 10 s while a profile game is in front: battery, battery temperature, free RAM, FPS if measured.
   Local only, last 15 sessions.
+
+
+## v8 changes
+* **Injection fix:** touch pointer ids are now remapped to Android's valid range 0-31 (ids like 200/300 made InputDispatcher reject every event -> "Injection rejected"). Events also carry displayId 0, and a rejected event now reports the action/pointer ids and a HyperOS hint.
+* **Game bar:** swipe in from the screen edge while a game runs (Settings > Mapping > Game bar). Edit keymap, mapping on/off, monitoring HUD, crosshair, orientation lock, show coordinates, show touches, clean RAM, live RAM/FPS/CPU, brightness and volume sliders.
+* **In-game keymap editor:** + Tap / Repeat / Double / Hold / Multi / Joystick, drag Trigger and Target circles, tap type tabs, tap duration / interval / delay sliders. Free: duration 30-200 ms, interval 50-500 ms. PRO: 1-1000 ms.
+* **Modify system settings** permission (optional) for the brightness slider and orientation lock; shown in Settings > Activation.
+* Per-button `tapDurationMs` (Room v3 migration, JSON export/import).

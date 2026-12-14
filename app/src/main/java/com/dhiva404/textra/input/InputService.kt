@@ -64,6 +64,21 @@ class InputService : IInputService.Stub() {
 
     override fun servicePid(): Int = android.os.Process.myPid()
 
+    /** First line of /proc/stat (aggregate CPU jiffies). Apps cannot read it on Android 8+, the shell can. */
+    fun cpuStat(): String = try {
+        java.io.File("/proc/stat").bufferedReader().use { it.readLine().orEmpty() }
+    } catch (t: Throwable) { error = "cpuStat failed: ${t.javaClass.simpleName}: ${t.message}"; "" }
+
+    /** Frees RAM: kills cached background processes. Fixed command, no user input. */
+    fun cleanRam(): String = try { run("am", "kill-all").trim().ifBlank { "ok" } }
+    catch (t: Throwable) { error = "cleanRam failed: ${t.javaClass.simpleName}: ${t.message}"; "" }
+
+    /** Closes a game (package name is validated, passed as a separate argv entry). */
+    fun forceStop(pkg: String): Boolean {
+        if (!com.dhiva404.textra.domain.FpsParser.isValidPackage(pkg)) { error = "Invalid package name"; return false }
+        return try { run("am", "force-stop", pkg); true } catch (t: Throwable) { error = "forceStop failed: ${t.message}"; false }
+    }
+
     /** Only the two developer overlays are allowed; the value is forced to 0/1 and passed as separate argv entries. */
     override fun setSystemSetting(key: String, value: Int): Boolean {
         if (key != "show_touches" && key != "pointer_location") { error = "Setting not allowed: $key"; return false }
@@ -94,10 +109,13 @@ class InputService : IInputService.Stub() {
             0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
         )
         return try {
+            // Some ROMs (HyperOS/MIUI) drop events that are not bound to a display.
+            runCatching { MotionEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType).invoke(ev, 0) }
             // mode 0 = INJECT_INPUT_EVENT_MODE_ASYNC
             val r = fn.invoke(m, ev, 0)
-            error = ""
-            (r as? Boolean) ?: true
+            val ok = (r as? Boolean) ?: true
+            error = if (ok) "" else "InputDispatcher rejected the event (action=$action, pointers=$n, ids=${ids.joinToString()})"
+            ok
         } catch (t: Throwable) {
             error = "inject failed: ${t.cause?.javaClass?.simpleName ?: t.javaClass.simpleName}: ${t.cause?.message ?: t.message}"
             false

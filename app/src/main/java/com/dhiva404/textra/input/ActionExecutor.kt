@@ -45,18 +45,18 @@ class ActionExecutor(
         val b = backend()
         fun px(p: NormPoint) = pixels(p)
         return when (a) {
-            is MappingAction.Tap -> px(a.p).let { b.tap(it.first, it.second) }
+            is MappingAction.Tap -> px(a.p).let { b.tap(it.first, it.second, a.durationMs) }
             is MappingAction.DoubleTap -> {
                 val (x, y) = px(a.p)
-                val r = b.tap(x, y)
-                if (r !is InjectionResult.Success) r else { delay(a.gapMs); b.tap(x, y) }
+                val r = b.tap(x, y, a.durationMs)
+                if (r !is InjectionResult.Success) r else { delay(a.gapMs); b.tap(x, y, a.durationMs) }
             }
             is MappingAction.RepeatTap -> {
                 val (x, y) = px(a.p)
                 var n = 0
                 var last: InjectionResult = InjectionResult.Success
                 while (currentCoroutineContext().isActive && (a.maxCount == null || n < a.maxCount)) {
-                    last = b.tap(x, y)
+                    last = b.tap(x, y, a.durationMs)
                     if (last !is InjectionResult.Success) break
                     n++
                     delay(a.intervalMs)

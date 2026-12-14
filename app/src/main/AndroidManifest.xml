@@ -7,6 +7,8 @@
     <!-- TEXTRA asks the user for exactly TWO things: (1) "Display over other apps" for the floating controls and
          (2) activation through Shizuku (wireless debugging) for touch input. No accessibility service, no notification prompt. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Game bar: brightness slider + orientation lock (same permission the reference app asks for). Optional: only asked when you use those. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Required by the AdMob SDK on Android 13+ (advertising id). -->

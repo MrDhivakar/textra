@@ -92,7 +92,9 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
     private val mutex = Mutex()
     private val ptrs = LinkedHashMap<Int, Ptr>()
     private var downTime = 0L
-    private val autoId = AtomicInteger(200)
+    private val autoId = AtomicInteger(1000)
+    /** Caller pointer id -> real Android pointer id. InputDispatcher rejects ids outside 0..31 ("malformed motion event"). */
+    private val slots = HashMap<Int, Int>()
     @Volatile private var service: PipeInputService? = null
     /** Second process for slow read-only queries (dumpsys), so they can never delay touch events. */
     @Volatile private var aux: PipeInputService? = null
@@ -125,6 +127,22 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
     suspend fun setTouchOverlay(key: String, on: Boolean): Boolean = withContext(Dispatchers.IO) {
         val s = slow() ?: return@withContext false
         try { s.setSystemSetting(key, if (on) 1 else 0) } catch (_: Throwable) { false }
+    }
+
+    /** Aggregate CPU jiffies line of /proc/stat, "" when unknown. */
+    suspend fun cpuStat(): String = withContext(Dispatchers.IO) {
+        val s = slow() ?: return@withContext ""
+        try { s.cpuStat() } catch (_: Throwable) { "" }
+    }
+
+    suspend fun cleanRam(): Boolean = withContext(Dispatchers.IO) {
+        val s = slow() ?: return@withContext false
+        try { s.cleanRam(); true } catch (_: Throwable) { false }
+    }
+
+    suspend fun forceStop(pkg: String): Boolean = withContext(Dispatchers.IO) {
+        val s = slow() ?: return@withContext false
+        try { s.forceStop(pkg) } catch (_: Throwable) { false }
     }
 
     private val connectMutex = Mutex()
@@ -173,12 +191,12 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
     // ---- low level: must be called with mutex held
     private suspend fun send(action: Int): InjectionResult = withContext(Dispatchers.IO) {
         val s = service ?: return@withContext InjectionResult.Failed("Shizuku input service is not connected")
-        val ids = ptrs.keys.toIntArray()
+        val ids = IntArray(ptrs.size).also { arr -> ptrs.keys.forEachIndexed { i, k -> arr[i] = slots[k] ?: 0 } }
         val xs = FloatArray(ids.size) { ptrs[ids[it]]!!.x }
         val ys = FloatArray(ids.size) { ptrs[ids[it]]!!.y }
         try {
             if (s.injectTouch(action, ids, xs, ys, downTime, SystemClock.uptimeMillis())) InjectionResult.Success
-            else InjectionResult.Failed(s.lastError().ifBlank { "Injection rejected" }.also { lastError = it })
+            else InjectionResult.Failed(s.lastError().ifBlank { "Injection rejected by the system (check Developer options > \"USB debugging (Security settings)\" on Xiaomi/HyperOS)" }.also { lastError = it })
         } catch (t: Throwable) { InjectionResult.Failed("Shizuku service error: ${t.message}") }
     }
 
@@ -187,12 +205,14 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
     private suspend fun down(id: Int, x: Float, y: Float): InjectionResult {
         if (id in ptrs) return InjectionResult.Failed("Pointer $id already down")
         if (ptrs.size >= MAX_POINTERS) return InjectionResult.Unsupported("At most $MAX_POINTERS simultaneous pointers")
-        if (ptrs.isEmpty()) downTime = SystemClock.uptimeMillis()
+        if (ptrs.isEmpty()) { downTime = SystemClock.uptimeMillis(); slots.clear() }
+        val slot = (0 until MAX_POINTERS).firstOrNull { it !in slots.values } ?: return InjectionResult.Unsupported("No free pointer slot")
+        slots[id] = slot
         ptrs[id] = Ptr(x, y)
         val action = if (ptrs.size == 1) MotionEvent.ACTION_DOWN
         else MotionEvent.ACTION_POINTER_DOWN or (indexOf(id) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
         val r = send(action)
-        if (r !is InjectionResult.Success) ptrs.remove(id)
+        if (r !is InjectionResult.Success) { ptrs.remove(id); slots.remove(id) }
         return r
     }
 
@@ -207,7 +227,7 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         val action = if (ptrs.size == 1) MotionEvent.ACTION_UP
         else MotionEvent.ACTION_POINTER_UP or (indexOf(id) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
         val r = send(action)
-        ptrs.remove(id)
+        ptrs.remove(id); slots.remove(id)
         return r
     }
 
@@ -253,7 +273,7 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
     override suspend fun cancelAll() {
         mutex.withLock {
             if (ptrs.isNotEmpty()) send(MotionEvent.ACTION_CANCEL)
-            ptrs.clear()
+            ptrs.clear(); slots.clear()
         }
     }
 

@@ -443,11 +443,17 @@ private fun SeparateControl(e: MappingElement, vm: StudioVM) {
 
 @Composable
 private fun ButtonEditor(e: MappingElement, vm: StudioVM) {
+    val ent by rememberEntitlement()
+    val durR = Limits.tapDurationRange(ent); val intR = Limits.tapIntervalRange(ent); val delR = Limits.tapDelayRange(ent)
     GlassCard {
         SectionTitle("Action")
-        SliderRow("Tap delay (ms)", e.tapDelayMs.toFloat(), 0f..2000f, 0) { v -> vm.update(e.id) { it.copy(tapDelayMs = v.toLong()) } }
+        SliderRow("Tap delay (ms)", e.tapDelayMs.toFloat().coerceIn(delR.first.toFloat(), delR.last.toFloat()), delR.first.toFloat()..delR.last.toFloat(), 0) { v -> vm.update(e.id) { it.copy(tapDelayMs = v.toLong()) } }
+        if (e.type in setOf(ElementType.TAP, ElementType.DOUBLE_TAP, ElementType.REPEAT_TAP, ElementType.RELEASE)) {
+            SliderRow("Tap duration (ms)", e.tapDurationMs.toFloat().coerceIn(durR.first.toFloat(), durR.last.toFloat()), durR.first.toFloat()..durR.last.toFloat(), 0) { v -> vm.update(e.id) { it.copy(tapDurationMs = v.toLong()) } }
+        }
+        Limits.timingHint(ent).takeIf { it.isNotEmpty() }?.let { Muted(it) }
         when (e.type) {
-            ElementType.REPEAT_TAP -> SliderRow("Repeat interval (ms)", e.repeatIntervalMs.toFloat(), 20f..2000f, 0) { v -> vm.update(e.id) { it.copy(repeatIntervalMs = v.toLong()) } }
+            ElementType.REPEAT_TAP -> SliderRow("Repeat interval (ms)", e.repeatIntervalMs.toFloat().coerceIn(intR.first.toFloat(), intR.last.toFloat()), intR.first.toFloat()..intR.last.toFloat(), 0) { v -> vm.update(e.id) { it.copy(repeatIntervalMs = v.toLong()) } }
             ElementType.HOLD -> {
                 SliderRow("Hold duration (ms)", e.holdMs.toFloat(), 0f..10000f, 0) { v -> vm.update(e.id) { it.copy(holdMs = v.toLong()) } }
                 Muted("0 = hold for as long as the control/key is held.")

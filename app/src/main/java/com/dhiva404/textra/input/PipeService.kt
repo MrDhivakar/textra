@@ -37,6 +37,9 @@ object PipeMain {
                     "F" -> svc.foregroundPackage()
                     "P" -> svc.servicePid().toString()
                     "G" -> if (svc.setSystemSetting(dec(p[1]), p[2].toInt())) "1" else "0"
+                    "C" -> svc.cpuStat()
+                    "R" -> svc.cleanRam()
+                    "X" -> if (svc.forceStop(dec(p[1]))) "1" else "0"
                     else -> throw IllegalArgumentException("unknown command ${p[0]}")
                 }
                 println("@@OK\t" + enc(out))
@@ -90,4 +93,7 @@ class PipeInputService(private val proc: Process) : IInputService {
     override fun foregroundPackage(): String = call("F")
     override fun servicePid(): Int = call("P").toInt()
     override fun setSystemSetting(key: String, value: Int): Boolean = call("G\t${enc(key)}\t$value") == "1"
+    fun cpuStat(): String = call("C")
+    fun cleanRam(): String = call("R")
+    fun forceStop(pkg: String): Boolean = call("X\t${enc(pkg)}") == "1"
 }

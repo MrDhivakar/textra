@@ -84,7 +84,7 @@ class MappingRuntime(
         when (el.type) {
             ElementType.REPEAT_TAP, ElementType.KEYBOARD_BINDING, ElementType.MOUSE_BINDING -> executor.cancel("el:$uid")
             ElementType.HOLD -> if (el.holdMs <= 0) executor.cancel("el:$uid")
-            ElementType.RELEASE -> if (_running.value) executor.trigger("el:$uid", MappingAction.Tap(NormPoint(el.x, el.y)))
+            ElementType.RELEASE -> if (_running.value) executor.trigger("el:$uid", MappingAction.Tap(NormPoint(el.x, el.y), el.tapDurationMs))
             else -> {}
         }
     }

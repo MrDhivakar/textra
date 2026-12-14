@@ -46,7 +46,7 @@ object ProfileJson {
                 put("holdMs", e.holdMs); put("endX", e.endX.toDouble()); put("endY", e.endY.toDouble())
                 put("sensitivity", e.sensitivity.toDouble()); put("icon", e.icon)
                 put("ctrlX", e.ctrlX.toDouble()); put("ctrlY", e.ctrlY.toDouble())
-                put("tapDelayMs", e.tapDelayMs); put("swipeMs", e.swipeMs)
+                put("tapDelayMs", e.tapDelayMs); put("swipeMs", e.swipeMs); put("tapDurationMs", e.tapDurationMs)
                 put("targets", targetsToJson(e.targets))
             })
         }
@@ -151,6 +151,7 @@ object ProfileJson {
                 ctrlX = ctrl("ctrlX"), ctrlY = ctrl("ctrlY"),
                 tapDelayMs = e.optLong("tapDelayMs", 0).coerceIn(0, 60_000),
                 swipeMs = e.optLong("swipeMs", 250).coerceIn(10, 10_000),
+                tapDurationMs = e.optLong("tapDurationMs", 50).coerceIn(1, 5_000),
                 targets = e.optJSONArray("targets")?.let { targetsFromArray(it) } ?: emptyList(),
             )
         }

@@ -128,6 +128,9 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit) {
             SwitchRow("Hide controls when the game is not in front", s.autoHideOutsideGame) { v -> scope.launch { app.settings.setAutoHide(v) } }
             SwitchRow("Start floating controls when a game with a profile opens", s.autoStartOnGame) { v -> scope.launch { app.settings.setAutoStartOnGame(v) } }
             Muted("Uses the overlay permission and TEXTRA\u2019s activation (the app in front is read through Shizuku, package name only). Off by default.")
+            SwitchRow("Game bar (swipe in from the screen edge)", s.gameBarEnabled) { v -> scope.launch { app.settings.setGameBar(v) } }
+            SwitchRow("Game bar on the right edge", s.gameBarRight, enabled = s.gameBarEnabled) { v -> scope.launch { app.settings.setGameBarRight(v) } }
+            Muted("While a game is open with TEXTRA controls on, swipe in from the edge to open quick tools: edit keymap, RAM / FPS / CPU, brightness, volume, show touches and more.")
             SwitchRow("Do Not Disturb while a profile game is open", s.dndInGame) { v ->
                 if (v && !app.tracker.dndAllowed()) ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
                 else scope.launch { app.settings.setDndInGame(v) }

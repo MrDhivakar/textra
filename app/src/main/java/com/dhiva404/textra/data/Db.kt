@@ -36,6 +36,7 @@ data class MappingElementEntity(
     @ColumnInfo(defaultValue = "0") val tapDelayMs: Long = 0,
     @ColumnInfo(defaultValue = "250") val swipeMs: Long = 250,
     @ColumnInfo(defaultValue = "'[]'") val targetsJson: String = "[]",
+    @ColumnInfo(defaultValue = "50") val tapDurationMs: Long = 50,
 )
 
 @Entity(tableName = "games")
@@ -172,7 +173,7 @@ abstract class TextraDao {
         KeyboardBindingEntity::class, MouseBindingEntity::class, JoystickConfigEntity::class,
         MultiTargetEntity::class, UserSettingsEntity::class,
     ],
-    version = 2, exportSchema = false,
+    version = 3, exportSchema = false,
 )
 abstract class TextraDb : RoomDatabase() {
     abstract fun dao(): TextraDao
@@ -206,8 +207,15 @@ abstract class TextraDb : RoomDatabase() {
             }
         }
 
+        /** v2 -> v3: per-button tap duration. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE elements ADD COLUMN tapDurationMs INTEGER NOT NULL DEFAULT 50")
+            }
+        }
+
         fun build(ctx: Context) = Room.databaseBuilder(ctx, TextraDb::class.java, "textra.db")
-            .addMigrations(MIGRATION_1_2).build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
     }
 }
 
@@ -220,12 +228,12 @@ internal fun MappingElementEntity.toDomain() = MappingElement(
     x = x, y = y, w = w, h = h, opacity = opacity, colorArgb = color, label = label, enabled = enabled, visible = visible,
     repeatIntervalMs = repeatIntervalMs, holdMs = holdMs, endX = endX, endY = endY, sensitivity = sensitivity,
     uid = uid.ifBlank { java.util.UUID.randomUUID().toString() }, icon = icon, ctrlX = ctrlX, ctrlY = ctrlY,
-    tapDelayMs = tapDelayMs, swipeMs = swipeMs, targets = ProfileJson.targetsFromJson(targetsJson))
+    tapDelayMs = tapDelayMs, swipeMs = swipeMs, targets = ProfileJson.targetsFromJson(targetsJson), tapDurationMs = tapDurationMs)
 
 internal fun MappingElement.toEntity(pid: Long) = MappingElementEntity(
     0, pid, type.name, x, y, w, h, opacity, colorArgb, label, enabled, visible,
     repeatIntervalMs, holdMs, endX, endY, sensitivity, uid, icon, ctrlX, ctrlY, tapDelayMs, swipeMs,
-    ProfileJson.targetsToJson(targets).toString())
+    ProfileJson.targetsToJson(targets).toString(), tapDurationMs)
 
 private fun SensitivityProfileEntity.toValues() = SensitivityProfile(x, y, swipe, leftSide, rightSide, mouse)
 private fun SensitivityProfile.toEntity(pid: Long?, name: String, preset: Boolean, id: Long = 0) =
