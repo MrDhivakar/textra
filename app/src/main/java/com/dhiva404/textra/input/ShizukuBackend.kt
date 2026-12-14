@@ -46,15 +46,15 @@ object ShizukuHelper {
         text
     } catch (t: Throwable) { "shell failed: ${t.javaClass.simpleName}: ${t.cause?.message ?: t.message}" }
 
-    /** Diagnostics only: is TEXTRA's ":input" process alive, plus the relevant crash / Shizuku log lines (noise filtered out). */
-    fun recentServiceLog(): String {
-        val noise = listOf("MIUIInput", "BufferQueue", "MotionEvent", "InputDispatcher", "ViewRootImpl")
-        val keys = listOf("AndroidRuntime", "FATAL", "ShizukuServer", "UserService", "shizuku", "InputService", "ClassNotFound", "NoSuchMethod", "NoClassDef", "app_process", "DEBUG", "tombstone")
-        val procs = shell("ps", "-A").lines().filter { it.contains("textra") }.joinToString("\n") { it.trim().take(120) }
-        val log = shell("logcat", "-d", "-t", "4000").lines()
-            .filter { l -> noise.none { l.contains(it) } && keys.any { l.contains(it, true) } }
-            .takeLast(14).joinToString("\n") { it.take(220) }
-        return ("Processes:\n" + procs.ifBlank { "(no textra process found)" } + "\nLog:\n" + log.ifBlank { "(no crash/Shizuku lines)" }).take(1800)
+    /** Diagnostics only: builds InputService the way the Shizuku starter does (prints the real exception), then lists the process and Shizuku log lines. */
+    fun recentServiceLog(pkg: String): String {
+        val selfTest = shell("sh", "-c", "CLASSPATH=\$(pm path $pkg | head -1 | cut -d: -f2) app_process /system/bin $pkg.input.DiagMain 2>&1")
+            .lines().filter { it.isNotBlank() }.take(14).joinToString("\n") { it.take(200) }
+        val procs = shell("ps", "-A").lines().filter { it.contains("textra") }.joinToString("\n") { it.trim().take(100) }
+        val keys = listOf("UserService", "ServiceStarter", "AndroidRuntime", "FATAL EXCEPTION", "InputService", "ShizukuServer", "$pkg:input")
+        val log = shell("logcat", "-d", "-t", "5000").lines().filter { l -> keys.any { l.contains(it) } }
+            .takeLast(8).joinToString("\n") { it.take(200) }
+        return ("Self-test:\n" + selfTest.ifBlank { "(no output)" } + "\nProcesses:\n" + procs.ifBlank { "(none)" } + "\nLog:\n" + log.ifBlank { "(none)" }).take(3000)
     }
 
     /** Shizuku server API version (Settings > Service monitoring), -1 when unknown. */
@@ -128,7 +128,8 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
             Shizuku.bindUserService(args, connection)
             val ok = withTimeoutOrNull(15000) { while (service == null) delay(50); true } ?: false
             if (!ok) {
-                val log = withContext(Dispatchers.IO) { ShizukuHelper.recentServiceLog() }
+                runCatching { Shizuku.unbindUserService(args, connection, true) } // drop the stale server-side record
+                val log = withContext(Dispatchers.IO) { ShizukuHelper.recentServiceLog(ctx.packageName) }
                 lastError = "Timed out starting the Shizuku input service (15 s)." + if (log.isBlank()) "" else "\n$log"
             }
             ok
