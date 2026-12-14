@@ -36,11 +36,21 @@ object ShizukuHelper {
         else -> ShizukuState.NOT_INSTALLED
     }
 
-    /** Diagnostics only: runs one command with shell rights through Shizuku and returns its output ("" on failure). */
-    private fun shell(vararg cmd: String): String = try {
+    /** Starts a process with shell identity through Shizuku (Shizuku.newProcess is private in API 13, so it is called by reflection). */
+    private fun newShellProcess(cmd: Array<String>): Process {
         val m = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
         m.isAccessible = true
-        val p = m.invoke(null, arrayOf(*cmd), null, null) as Process
+        return m.invoke(null, cmd, null, null) as Process
+    }
+
+    /** Starts TEXTRA's input service (PipeMain) as a shell-identity process and returns the pipe to it. */
+    fun startPipeService(pkg: String): PipeInputService = PipeInputService(newShellProcess(arrayOf(
+        "sh", "-c", "CLASSPATH=\$(pm path $pkg | head -1 | cut -d: -f2) exec app_process /system/bin $pkg.input.PipeMain 2>/data/local/tmp/textra_input.err",
+    )))
+
+    /** Diagnostics only: runs one command with shell rights through Shizuku and returns its output ("" on failure). */
+    private fun shell(vararg cmd: String): String = try {
+        val p = newShellProcess(arrayOf(*cmd))
         val text = p.inputStream.bufferedReader().use { it.readText() }
         runCatching { p.destroy() }
         text
@@ -50,11 +60,15 @@ object ShizukuHelper {
     fun recentServiceLog(pkg: String): String {
         val selfTest = shell("sh", "-c", "CLASSPATH=\$(pm path $pkg | head -1 | cut -d: -f2) app_process /system/bin $pkg.input.DiagMain 2>&1")
             .lines().filter { it.isNotBlank() }.take(14).joinToString("\n") { it.take(200) }
+        val pipeTest = shell("sh", "-c", "echo H | CLASSPATH=\$(pm path $pkg | head -1 | cut -d: -f2) app_process /system/bin $pkg.input.PipeMain 2>&1")
+            .lines().filter { it.isNotBlank() }.take(10).joinToString("\n") { it.take(200) }
+        val stderr = shell("cat", "/data/local/tmp/textra_input.err").lines().filter { it.isNotBlank() }.takeLast(10).joinToString("\n") { it.take(200) }
         val procs = shell("ps", "-A").lines().filter { it.contains("textra") }.joinToString("\n") { it.trim().take(100) }
         val keys = listOf("UserService", "ServiceStarter", "AndroidRuntime", "FATAL EXCEPTION", "InputService", "ShizukuServer", "$pkg:input")
         val log = shell("logcat", "-d", "-t", "5000").lines().filter { l -> keys.any { l.contains(it) } }
             .takeLast(8).joinToString("\n") { it.take(200) }
-        return ("Self-test:\n" + selfTest.ifBlank { "(no output)" } + "\nProcesses:\n" + procs.ifBlank { "(none)" } + "\nLog:\n" + log.ifBlank { "(none)" }).take(3000)
+        return ("Self-test:\n" + selfTest.ifBlank { "(no output)" } + "\nPipe test:\n" + pipeTest.ifBlank { "(no output)" } +
+            "\nService stderr:\n" + stderr.ifBlank { "(empty)" } + "\nProcesses:\n" + procs.ifBlank { "(none)" } + "\nLog:\n" + log.ifBlank { "(none)" }).take(3000)
     }
 
     /** Shizuku server API version (Settings > Service monitoring), -1 when unknown. */
@@ -79,41 +93,37 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
     private val ptrs = LinkedHashMap<Int, Ptr>()
     private var downTime = 0L
     private val autoId = AtomicInteger(200)
-    @Volatile private var service: IInputService? = null
+    @Volatile private var service: PipeInputService? = null
+    /** Second process for slow read-only queries (dumpsys), so they can never delay touch events. */
+    @Volatile private var aux: PipeInputService? = null
     @Volatile var lastError: String = ""; private set
     /** SystemClock.elapsedRealtime() when the input service connected, 0 when not connected (Settings > Service monitoring). */
     @Volatile var connectedAt: Long = 0L; private set
 
-    private val connection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-            service = if (binder != null && binder.pingBinder()) IInputService.Stub.asInterface(binder) else null
-            connectedAt = if (service != null) SystemClock.elapsedRealtime() else 0L
-        }
-        override fun onServiceDisconnected(name: ComponentName?) { service = null; connectedAt = 0L; ptrs.clear() }
-    }
+    override fun isAvailable(): Boolean { val s = service; return s != null && !s.dead && ShizukuHelper.hasPermission() }
 
-    override fun isAvailable() = service != null && ShizukuHelper.hasPermission()
+    private fun slow(): PipeInputService? = aux?.takeIf { !it.dead } ?: service
 
     /** Raw SurfaceFlinger latency table of [pkg] (see InputService.surfaceLatency). Returns output to error text. */
     suspend fun surfaceLatency(pkg: String): Pair<String, String> = withContext(Dispatchers.IO) {
-        val s = service ?: return@withContext "" to "Shizuku input service is not connected"
+        val s = slow() ?: return@withContext "" to "Shizuku input service is not connected"
         try { s.surfaceLatency(pkg) to s.lastError() } catch (t: Throwable) { "" to "Shizuku service error: ${t.message}" }
     }
 
     /** Package name of the app in front, read by the Shizuku service. Empty when unknown / not connected. */
     suspend fun foregroundPackage(): String = withContext(Dispatchers.IO) {
-        val s = service ?: return@withContext ""
+        val s = slow() ?: return@withContext ""
         try { s.foregroundPackage() } catch (_: Throwable) { "" }
     }
 
     suspend fun servicePid(): Int = withContext(Dispatchers.IO) {
-        val s = service ?: return@withContext -1
+        val s = slow() ?: return@withContext -1
         try { s.servicePid() } catch (_: Throwable) { -1 }
     }
 
     /** "Show touches" / "Pointer location" developer overlays (only these two keys are accepted by the service). */
     suspend fun setTouchOverlay(key: String, on: Boolean): Boolean = withContext(Dispatchers.IO) {
-        val s = service ?: return@withContext false
+        val s = slow() ?: return@withContext false
         try { s.setSystemSetting(key, if (on) 1 else 0) } catch (_: Throwable) { false }
     }
 
@@ -122,27 +132,33 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
     override suspend fun connect(): Boolean = connectMutex.withLock {
         if (isAvailable()) return@withLock true
         if (!ShizukuHelper.hasPermission()) { lastError = "Shizuku is not running or TEXTRA is not authorized"; return@withLock false }
+        service?.destroy(); aux?.destroy(); service = null; aux = null; connectedAt = 0L
         try {
-            val args = Shizuku.UserServiceArgs(ComponentName(ctx.packageName, InputService::class.java.name))
-                .processNameSuffix("input").daemon(false).version(2)
-            Shizuku.bindUserService(args, connection)
-            val ok = withTimeoutOrNull(15000) { while (service == null) delay(50); true } ?: false
-            if (!ok) {
-                runCatching { Shizuku.unbindUserService(args, connection, true) } // drop the stale server-side record
-                val log = withContext(Dispatchers.IO) { ShizukuHelper.recentServiceLog(ctx.packageName) }
-                lastError = "Timed out starting the Shizuku input service (15 s)." + if (log.isBlank()) "" else "\n$log"
+            val svc = withContext(Dispatchers.IO) { ShizukuHelper.startPipeService(ctx.packageName) }
+            val ok = coroutineScope {
+                val ping = async(Dispatchers.IO) { runCatching { svc.ping() }.getOrDefault(false) }
+                val r = withTimeoutOrNull(15000) { ping.await() } ?: false
+                if (!r) svc.destroy()   // also unblocks the pending read
+                r
             }
-            ok
+            if (!ok) {
+                val log = withContext(Dispatchers.IO) { ShizukuHelper.recentServiceLog(ctx.packageName) }
+                lastError = "Timed out starting TEXTRA input service [pipe v7] (15 s)." + if (log.isBlank()) "" else "\n$log"
+                return@withLock false
+            }
+            service = svc; connectedAt = SystemClock.elapsedRealtime()
+            // Slow queries get their own process; started in the background, optional.
+            Thread {
+                try { val a = ShizukuHelper.startPipeService(ctx.packageName); if (a.ping()) aux = a else a.destroy() } catch (_: Throwable) {}
+            }.apply { isDaemon = true }.start()
+            true
         } catch (t: Throwable) { lastError = "Could not start the input service: ${t.javaClass.simpleName}: ${t.message}"; false }
     }
 
     override suspend fun disconnect() {
         cancelAll()
-        try {
-            val args = Shizuku.UserServiceArgs(ComponentName(ctx.packageName, InputService::class.java.name)).processNameSuffix("input")
-            Shizuku.unbindUserService(args, connection, true)
-        } catch (_: Throwable) {}
-        service = null; connectedAt = 0L
+        service?.destroy(); aux?.destroy()
+        service = null; aux = null; connectedAt = 0L
     }
 
     override fun getCapabilities(): BackendCapabilities {
