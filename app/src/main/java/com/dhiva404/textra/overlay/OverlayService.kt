@@ -32,6 +32,7 @@ import com.dhiva404.textra.input.MappingRuntime
 import com.dhiva404.textra.input.ForegroundMonitor
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -66,6 +67,8 @@ class OverlayService : Service(), ControlCallbacks {
     private var edgeParams: WindowManager.LayoutParams? = null
     private var keymapEditor: KeymapEditorView? = null
     private var keymapOpen = false
+    private var started = false
+    private var warnedNoBackend = false
 
     private var loaded: MappingRuntime.Loaded? = null
     private var settings = AppSettings()
@@ -90,7 +93,7 @@ class OverlayService : Service(), ControlCallbacks {
         startAsForeground()
         if (!OverlayController.canDraw(this)) { toast("Overlay permission is missing"); stopSelf(); return START_NOT_STICKY }
         if (intent?.action == AutomationController.ACTION_RECORD) {
-            scope.launch { if (dock == null) begin(0L); startRecorder() }
+            scope.launch { if (!started) begin(0L); startRecorder() }
             return START_NOT_STICKY
         }
         val pid = intent?.getLongExtra(OverlayController.EXTRA_PROFILE, 0L) ?: 0L
@@ -119,15 +122,29 @@ class OverlayService : Service(), ControlCallbacks {
         if (userWantsMapping) app.runtime.start()
         OverlayController._state.value = OverlayController.State(true, profileId, userWantsMapping, true, false, "")
         rebuild()
+        if (started) return            // already running: only the profile was switched
+        started = true
         scope.launch { app.settings.flow.collectLatest { onSettings(it) } }
-        scope.launch { ForegroundMonitor.foreground.collectLatest { applyGameState() } }
+        scope.launch { ForegroundMonitor.foreground.collectLatest { pickProfileFor(it); applyGameState() } }
         scope.launch { monitor() }
+    }
+
+    /** A game came to the front: use the profile saved for it (so every saved button shows up without extra steps). */
+    private suspend fun pickProfileFor(pkg: String) {
+        if (pkg.isEmpty() || pkg == packageName || keymapOpen) return
+        val cur = loaded?.profile
+        if (cur != null && (cur.packageName == pkg || cur.packageName == null)) return
+        val p = app.profiles.observe().first().filter { it.packageName == pkg }.maxByOrNull { it.lastUsedAt } ?: return
+        loaded = loadProfile(p.id) ?: return
+        app.runtime.load(loaded)
+        userWantsMapping = true
+        rebuild()
     }
 
     private suspend fun loadProfile(id: Long): MappingRuntime.Loaded? {
         val b = app.profiles.bundle(id) ?: return null
         app.profiles.touch(id)
-        return MappingRuntime.Loaded(b.profile, b.elements, b.keys, b.mouse, b.joystick, b.sensitivity)
+        return MappingRuntime.Loaded(b.profile, ControlPlacer.place(b.elements, app.executor.screenSize(), settings.overlayScale), b.keys, b.mouse, b.joystick, b.sensitivity)
     }
 
     // ------------------------------------------------------------ settings / game state / health
@@ -147,7 +164,7 @@ class OverlayService : Service(), ControlCallbacks {
         val pkg = loaded?.profile?.packageName
         val fg = ForegroundMonitor.foreground.value
         inGame = pkg == null || !settings.autoHideOutsideGame || fg.isEmpty() || fg == pkg || fg == packageName
-        val show = inGame && controlsVisible
+        val show = inGame && controlsVisible && userWantsMapping
         controlViews.keys.forEach { it.visibility = if ((show || editMode) && !keymapOpen) View.VISIBLE else View.GONE }
         edgeHandle?.visibility = if (inGame && !keymapOpen && !editMode && recorderView == null) View.VISIBLE else View.GONE
         val shouldMap = userWantsMapping && inGame && !editMode && !keymapOpen
@@ -162,6 +179,8 @@ class OverlayService : Service(), ControlCallbacks {
                 app.runtime.stop(); toast("Overlay permission revoked - controls closed"); stopSelf(); return
             }
             val noBackend = !app.engine.anyAvailable()
+            if (noBackend && !warnedNoBackend && inGame) { warnedNoBackend = true; toast("TEXTRA is not activated yet (Settings > Activation)") }
+            if (!noBackend) warnedNoBackend = false
             if (noBackend && app.runtime.running.value) app.runtime.stop()
             val prof = loaded?.profile
             val screen = app.executor.screenSize()
@@ -215,13 +234,13 @@ class OverlayService : Service(), ControlCallbacks {
                 val wPx = (el.w * short * settings.overlayScale).toInt().coerceAtLeast(dp(28))
                 val hPx = (el.h * short * settings.overlayScale).toInt().coerceAtLeast(dp(28))
                 val (cx, cy) = app.executor.pixels(NormPoint(el.controlX, el.controlY))
-                val touchable = el.hasSeparateControl || editMode
-                val lp = params(wPx, hPx, (cx - wPx / 2f).toInt(), (cy - hPx / 2f).toInt(), touchable)
+                // every saved button is a real control now (finger on the control -> touch on the target)
+                val lp = params(wPx, hPx, (cx - wPx / 2f).toInt(), (cy - hPx / 2f).toInt(), true).apply { alpha = min(el.opacity.coerceIn(0.2f, 0.8f), settings.overlayOpacity.coerceIn(0.2f, 0.8f)) }
                 val v = ControlView(this, el, this).also { it.editMode = editMode }
                 try { wm.addView(v, lp); controlViews[v] = lp } catch (e: Exception) { toast("Could not show control: ${e.message}") }
             }
         }
-        buildDock(); updateEdgeHandle(); updateCrosshair(); applyGameState()
+        updateEdgeHandle(); updateCrosshair(); applyGameState()   // no floating "T" dock any more: use the edge-swipe game bar
     }
 
     private fun buildDock() {
