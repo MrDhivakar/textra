@@ -37,6 +37,8 @@ class ActionExecutor(
     /** E.g. key released / overlay disabled / permission revoked. Hold actions release their pointer. */
     fun cancel(key: String) { jobs.remove(key)?.cancel() }
 
+    fun isActive(key: String): Boolean = jobs[key]?.isActive == true
+
     fun cancelAll() {
         jobs.values.forEach { it.cancel() }
         jobs.clear()
@@ -64,7 +66,7 @@ class ActionExecutor(
                     last = b.tap(x, y, a.durationMs)
                     if (last !is InjectionResult.Success) break
                     n++
-                    delay(a.intervalMs)
+                    waitMs(a.intervalMs)
                 }
                 last
             }
@@ -85,7 +87,7 @@ class ActionExecutor(
                 b.swipe(f.first, f.second, t.first, t.second, a.durationMs)
             }
             is MappingAction.MultiTarget -> b.injectMultiTouch(a.targets.map {
-                val (x, y) = px(it.p); PointerTap(x, y, it.delayMs, it.holdMs)
+                val (x, y) = px(it.p); PointerTap(x, y, it.delayMs, it.holdMs, it.repeat, it.intervalMs, it.maxCount)
             })
             is MappingAction.Delay -> { delay(a.ms); InjectionResult.Success }
             is MappingAction.Pinch -> runPinch(b, a)

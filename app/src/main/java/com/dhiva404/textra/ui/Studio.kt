@@ -449,11 +449,23 @@ private fun ButtonEditor(e: MappingElement, vm: StudioVM) {
         SectionTitle("Action")
         SliderRow("Tap delay (ms)", e.tapDelayMs.toFloat().coerceIn(delR.first.toFloat(), delR.last.toFloat()), delR.first.toFloat()..delR.last.toFloat(), 0) { v -> vm.update(e.id) { it.copy(tapDelayMs = v.toLong()) } }
         if (e.type in setOf(ElementType.TAP, ElementType.DOUBLE_TAP, ElementType.REPEAT_TAP, ElementType.RELEASE)) {
-            SliderRow("Tap duration (ms)", e.tapDurationMs.toFloat().coerceIn(durR.first.toFloat(), durR.last.toFloat()), durR.first.toFloat()..durR.last.toFloat(), 0) { v -> vm.update(e.id) { it.copy(tapDurationMs = v.toLong()) } }
+            SliderRow("Tap duration (ms, 0 = 0.1 ms)", e.tapDurationMs.toFloat().coerceIn(durR.first.toFloat(), durR.last.toFloat()), durR.first.toFloat()..durR.last.toFloat(), 0) { v -> vm.update(e.id) { it.copy(tapDurationMs = v.toLong()) } }
+        }
+        if (e.type == ElementType.MULTI_TARGET) {
+            Muted("Target 1 (this button's own position)")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TapMode.values().forEach { m -> FilterChip(e.mainMode == m, { vm.update(e.id) { it.copy(mainMode = m) } }, label = { Text(m.label) }) }
+            }
+            SliderRow("Target 1 tap duration (ms, 0 = 0.1 ms)", e.tapDurationMs.toFloat().coerceIn(durR.first.toFloat(), durR.last.toFloat()), durR.first.toFloat()..durR.last.toFloat(), 0) { v -> vm.update(e.id) { it.copy(tapDurationMs = v.toLong()) } }
+            if (e.mainMode == TapMode.REPEAT) SliderRow("Target 1 repeat interval (ms)", e.repeatIntervalMs.toFloat().coerceIn(intR.first.toFloat(), intR.last.toFloat()), intR.first.toFloat()..intR.last.toFloat(), 0) { v -> vm.update(e.id) { it.copy(repeatIntervalMs = v.toLong()) } }
+        }
+        if (e.type == ElementType.REPEAT_TAP || (e.type == ElementType.MULTI_TARGET && e.mainMode == TapMode.REPEAT)) {
+            SliderRow("Repeat count (0 = endless)", e.repeatCount.toFloat(), 0f..500f, 0) { v -> vm.update(e.id) { it.copy(repeatCount = v.toInt()) } }
+            SwitchRow("Tap once to start, tap again to stop", e.repeatToggle) { v -> vm.update(e.id) { it.copy(repeatToggle = v) } }
         }
         Limits.timingHint(ent).takeIf { it.isNotEmpty() }?.let { Muted(it) }
         when (e.type) {
-            ElementType.REPEAT_TAP -> SliderRow("Repeat interval (ms)", e.repeatIntervalMs.toFloat().coerceIn(intR.first.toFloat(), intR.last.toFloat()), intR.first.toFloat()..intR.last.toFloat(), 0) { v -> vm.update(e.id) { it.copy(repeatIntervalMs = v.toLong()) } }
+            ElementType.REPEAT_TAP -> SliderRow("Repeat interval (ms, 0 = 0.1 ms)", e.repeatIntervalMs.toFloat().coerceIn(intR.first.toFloat(), intR.last.toFloat()), intR.first.toFloat()..intR.last.toFloat(), 0) { v -> vm.update(e.id) { it.copy(repeatIntervalMs = v.toLong()) } }
             ElementType.HOLD -> {
                 SliderRow("Hold duration (ms)", e.holdMs.toFloat(), 0f..10000f, 0) { v -> vm.update(e.id) { it.copy(holdMs = v.toLong()) } }
                 Muted("0 = hold for as long as the control/key is held.")
@@ -509,12 +521,12 @@ private fun MultiTargetEditor(e: MappingElement, vm: StudioVM, ent: Entitlement,
         SectionTitle(if (seq) "Steps (run one after another)" else "Targets (touched at the same time)")
         if (!seq && !caps.canMultiTouch) Warn("The current backend (${app.engine.active().name}) cannot do simultaneous multi-touch on this device. Connect Shizuku for real multi-pointer input.")
         else if (!seq) Muted("Backend: ${app.engine.active().name}, up to ${caps.maxSimultaneousPointers} pointers.")
-        Muted("Target 0 is the element position. Extra targets below (max ${maxT} on your plan).")
+        Muted("Target 1 is the element position (its tap mode is set in Action above). Extra targets below are Target 2, 3 ...  Extra targets below (max ${maxT} on your plan).")
         e.targets.forEachIndexed { i, t ->
             Surface(color = Color(0xFF0B0F14), shape = RoundedCornerShape(12.dp)) {
                 Column(Modifier.padding(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Target ${i + 1}", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Text("Target ${i + 2}", Modifier.weight(1f), fontWeight = FontWeight.Bold)
                         if (i > 0) TextButton(onClick = { vm.snapshot(); vm.update(e.id) { el -> el.copy(targets = el.targets.toMutableList().also { l -> val x = l.removeAt(i); l.add(i - 1, x) }) } }) { Text("↑") }
                         if (i < e.targets.size - 1) TextButton(onClick = { vm.snapshot(); vm.update(e.id) { el -> el.copy(targets = el.targets.toMutableList().also { l -> val x = l.removeAt(i); l.add(i + 1, x) }) } }) { Text("↓") }
                         TextButton(onClick = { vm.snapshot(); vm.update(e.id) { el -> el.copy(targets = el.targets.filterIndexed { j, _ -> j != i }) } }) { Text("Remove") }
@@ -525,7 +537,11 @@ private fun MultiTargetEditor(e: MappingElement, vm: StudioVM, ent: Entitlement,
                     }
                     SliderRow(if (seq) "Wait before (ms)" else "Delay (ms)", t.delayMs.toFloat(), 0f..2000f, 0) { v -> vm.update(e.id) { el -> el.copy(targets = el.targets.mapIndexed { j, o -> if (j == i) o.copy(delayMs = v.toLong()) else o }) } }
                     SliderRow("Hold (ms)", t.holdMs.toFloat(), 10f..3000f, 0) { v -> vm.update(e.id) { el -> el.copy(targets = el.targets.mapIndexed { j, o -> if (j == i) o.copy(holdMs = v.toLong()) else o }) } }
-                    SwitchRow("Double tap", t.doubleTap) { v -> vm.update(e.id) { el -> el.copy(targets = el.targets.mapIndexed { j, o -> if (j == i) o.copy(doubleTap = v) else o }) } }
+                    SwitchRow("Double tap", t.doubleTap) { v -> vm.update(e.id) { el -> el.copy(targets = el.targets.mapIndexed { j, o -> if (j == i) o.copy(doubleTap = v, repeat = if (v) false else o.repeat) else o }) } }
+                    if (!seq) {
+                        SwitchRow("Repeat tap (while pressed)", t.repeat) { v -> vm.update(e.id) { el -> el.copy(targets = el.targets.mapIndexed { j, o -> if (j == i) o.copy(repeat = v, doubleTap = if (v) false else o.doubleTap) else o }) } }
+                        if (t.repeat) SliderRow("Repeat interval (ms, 0 = 0.1 ms)", t.intervalMs.toFloat().coerceIn(10f, 1000f), 10f..1000f, 0) { v -> vm.update(e.id) { el -> el.copy(targets = el.targets.mapIndexed { j, o -> if (j == i) o.copy(intervalMs = v.toLong()) else o }) } }
+                    }
                 }
             }
         }

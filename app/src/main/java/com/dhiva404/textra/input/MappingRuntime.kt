@@ -73,7 +73,9 @@ class MappingRuntime(
         when (el.type) {
             ElementType.RELEASE -> {}
             ElementType.JOYSTICK, ElementType.DPAD -> return false // driven by stickInput / directions
-            else -> el.toAction()?.let { executor.trigger("el:$uid", withSwipeSensitivity(el, it)) }
+            else -> if (el.repeatToggle && (el.type == ElementType.REPEAT_TAP || el.type == ElementType.MULTI_TARGET) && executor.isActive("el:$uid")) {
+                executor.cancel("el:$uid")                        // toggle mode: the second tap stops the repeating
+            } else el.toAction()?.let { executor.trigger("el:$uid", withSwipeSensitivity(el, it)) }
         }
         true
     }
@@ -82,8 +84,12 @@ class MappingRuntime(
         val el = byUid[uid] ?: return
         if (!pressedElements.remove(uid)) return
         when (el.type) {
-            ElementType.REPEAT_TAP, ElementType.KEYBOARD_BINDING, ElementType.MOUSE_BINDING -> executor.cancel("el:$uid")
+            ElementType.KEYBOARD_BINDING, ElementType.MOUSE_BINDING -> executor.cancel("el:$uid")
+            // endless repeat stops when the control is released; counted repeat finishes its taps; toggle mode keeps running
+            ElementType.REPEAT_TAP -> if (el.stopsOnRelease()) executor.cancel("el:$uid")
             ElementType.HOLD -> if (el.holdMs <= 0) executor.cancel("el:$uid")
+            // a multi-target button with a repeating target keeps tapping until the control is released
+            ElementType.MULTI_TARGET -> if (el.stopsOnRelease()) executor.cancel("el:$uid")
             ElementType.RELEASE -> if (_running.value) executor.trigger("el:$uid", MappingAction.Tap(NormPoint(el.x, el.y), el.tapDurationMs))
             else -> {}
         }
@@ -141,7 +147,7 @@ class MappingRuntime(
                             if (r.isClosed) break
                             r.getOrNull()
                         } else ch.tryReceive().getOrNull()
-                        if (msg != null) target = JoystickEngine.compute(cfg, msg.first, msg.second)
+                        if (msg != null) target = JoyShaper.shape(el.joy, JoystickEngine.compute(cfg, msg.first, msg.second), cfg.maxDisplacement)
                         if (!started) {
                             if (target == JoystickEngine.ZERO) continue
                             val r = session.start()

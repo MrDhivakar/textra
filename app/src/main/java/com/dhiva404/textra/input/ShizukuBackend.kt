@@ -246,7 +246,7 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         val id = autoId.getAndIncrement()
         val d = touchDown(id, x, y)
         if (d !is InjectionResult.Success) return d
-        try { delay(durationMs.coerceAtLeast(1)) } finally { withContext(NonCancellable) { touchUp(id) } }
+        try { waitMs(durationMs) } finally { withContext(NonCancellable) { touchUp(id) } }
         return InjectionResult.Success
     }
 
@@ -272,7 +272,21 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         if (taps.isEmpty()) return InjectionResult.Failed("No targets")
         if (taps.size > MAX_POINTERS) return InjectionResult.Unsupported("At most $MAX_POINTERS simultaneous pointers")
         return coroutineScope {
-            taps.map { t -> async { if (t.delayMs > 0) delay(t.delayMs); tap(t.x, t.y, t.holdMs) } }
+            taps.map { t -> async {
+                if (t.delayMs > 0) delay(t.delayMs)
+                if (!t.repeat) tap(t.x, t.y, t.holdMs)
+                else {
+                    var last: InjectionResult = InjectionResult.Success
+                    var n = 0
+                    while (isActive && (t.maxCount <= 0 || n < t.maxCount)) {
+                        last = tap(t.x, t.y, t.holdMs)
+                        if (last !is InjectionResult.Success) break
+                        n++
+                        waitMs(t.intervalMs)
+                    }
+                    last
+                }
+            } }
                 .awaitAll().firstOrNull { it !is InjectionResult.Success } ?: InjectionResult.Success
         }
     }

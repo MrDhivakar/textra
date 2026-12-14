@@ -15,6 +15,47 @@ data class JoystickConfig(
     val returnToCenter: Boolean = true,
 )
 
+/**
+ * Per-joystick sensitivity (the "Sensitivity Settings" sheet). [global] = use the profile's joystick settings unchanged.
+ * Otherwise X/Y gains apply separately while the stick is pushed to the left half (lx, ly) or the right half (rx, ry).
+ * [accel] = touch acceleration: small pushes already move faster.
+ */
+data class JoySens(
+    val global: Boolean = true,
+    val lx: Float = 1f, val ly: Float = 1f, val rx: Float = 1f, val ry: Float = 1f,
+    val accel: Boolean = false,
+) {
+    fun encode() = if (this == JoySens()) "" else "${if (global) 1 else 0}|$lx|$ly|$rx|$ry|${if (accel) 1 else 0}"
+    companion object {
+        fun decode(s: String?): JoySens = try {
+            if (s.isNullOrBlank()) JoySens() else s.split("|").let { p ->
+                JoySens(p[0] == "1", p[1].toFloat().coerceIn(0.05f, 10f), p[2].toFloat().coerceIn(0.05f, 10f),
+                    p[3].toFloat().coerceIn(0.05f, 10f), p[4].toFloat().coerceIn(0.05f, 10f), p.getOrNull(5) == "1")
+            }
+        } catch (e: Exception) { JoySens() }
+    }
+}
+
+object JoyShaper {
+    /** Applies [j] to an already computed stick output. */
+    fun shape(j: JoySens, out: JoystickOutput, maxDisplacement: Float): JoystickOutput {
+        if (j.global && !j.accel) return out
+        var x = out.x; var y = out.y
+        if (!j.global) {
+            val left = x < 0f
+            x *= if (left) j.lx else j.rx
+            y *= if (left) j.ly else j.ry
+        }
+        if (j.accel) {
+            val m = hypot(x, y)
+            if (m > 0f) { val m2 = Math.pow(m.toDouble(), 0.6).toFloat(); x *= m2 / m; y *= m2 / m }
+        }
+        val m = hypot(x, y)
+        if (m > maxDisplacement && m > 0f) { x *= maxDisplacement / m; y *= maxDisplacement / m }
+        return JoystickOutput(x, y)
+    }
+}
+
 data class JoystickOutput(val x: Float, val y: Float) {
     val magnitude: Float get() = hypot(x, y)
     /** 0 = right, 90 = up (screen y grows downward). */

@@ -13,6 +13,7 @@ import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.net.Uri
 import android.provider.Settings
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -42,12 +43,16 @@ private const val MUTED = 0xFF9AA8A9.toInt()
 
 /**
  * The quick panel that opens when you swipe in from the screen edge while a game is running.
- * Look: chamfered green frame with a clock notch, 6 round tools left, RAM / FPS / CPU gauge in the middle,
- * 6 round tools right, brightness + volume sliders underneath.
+ * Proportions follow the reference: the card is ~78% of the screen width, two 3x2 tool grids around the RAM / FPS / CPU
+ * gauge, brightness + volume sliders underneath. Drag the clock strip to move the whole bar (the spot is remembered).
  */
 class GameBarView(ctx: Context, private val cb: GameBarCallbacks, private val landscape: Boolean) : FrameLayout(ctx) {
-    private val d = resources.displayMetrics.density
-    private fun dp(v: Int) = (v * d).roundToInt()
+    private val dm = resources.displayMetrics
+    /** 1u = 1 pixel of the 2460 px wide reference layout, scaled to this screen. */
+    private val u: Float = if (landscape) maxOf(dm.widthPixels, dm.heightPixels) / 2460f else dm.widthPixels / 760f
+    private fun p(v: Float) = (v * u).roundToInt()
+    private val k = u * 1.9f      // "dp" for the round buttons / icon strokes
+    private val kg = u * 2.46f    // "dp" for the gauge
 
     private class Item(val id: String, val label: String)
 
@@ -62,60 +67,75 @@ class GameBarView(ctx: Context, private val cb: GameBarCallbacks, private val la
 
     private val icons = HashMap<String, GlyphButton>()
     private lateinit var gauge: GaugeView
+    private val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
 
     init {
         setBackgroundColor(0xB0000000.toInt())
         setOnClickListener { cb.onClose() }                     // tap outside the card closes the bar
 
-        val cell = if (landscape) dp(86) else dp(104)
-        val card = FrameCard(context).apply {
+        val card = FrameCard(context, u).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(22), dp(8), dp(22), dp(20))
+            setPadding(p(70f), p(8f), p(70f), p(26f))
             isClickable = true                                  // swallow taps on the card itself
         }
-        card.addView(TextClock(context).apply {
+        // clock strip = drag handle for the whole bar
+        val clock = TextClock(context).apply {
             format12Hour = "hh:mm a"; format24Hour = "HH:mm"
-            setTextColor(Color.WHITE); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(24)))
+            setTextColor(Color.WHITE); setTextSize(TypedValue.COMPLEX_UNIT_PX, 36f * u); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+        }
+        var lx = 0f; var ly = 0f
+        clock.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { lx = e.rawX; ly = e.rawY }
+                MotionEvent.ACTION_MOVE -> {
+                    column.translationX += e.rawX - lx; column.translationY += e.rawY - ly
+                    lx = e.rawX; ly = e.rawY
+                    offX = column.translationX; offY = column.translationY
+                }
+            }
+            true
+        }
+        card.addView(clock, LinearLayout.LayoutParams(p(420f), p(50f)))
 
-        gauge = GaugeView(context)
+        gauge = GaugeView(context, kg)
         val grids = LinearLayout(context).apply {
             orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             gravity = Gravity.CENTER
         }
-        grids.addView(grid(left, cell))
-        grids.addView(gauge, LinearLayout.LayoutParams(dp(236), dp(116)).apply { setMargins(dp(10), dp(6), dp(10), dp(6)) })
-        grids.addView(grid(right, cell))
-        card.addView(grids, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        grids.addView(grid(left))
+        grids.addView(gauge, LinearLayout.LayoutParams(p(580f), p(225f)).apply { setMargins(p(34f), p(10f), p(34f), p(10f)) })
+        grids.addView(grid(right))
+        card.addView(grids, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-        column.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        column.addView(sliders(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14); setMargins(dp(8), dp(14), dp(8), 0) })
+        val cardW = if (landscape) p(1920f) else ViewGroup.LayoutParams.WRAP_CONTENT
+        column.addView(card, LinearLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(sliders(), LinearLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = p(36f) })
         column.isClickable = false
+        column.translationX = offX; column.translationY = offY
 
-        addView(column, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        addView(column, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = p(40f) })
         refresh()
     }
 
-    private fun grid(items: List<Item>, cellW: Int): View {
+    private fun grid(items: List<Item>): View {
         val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         items.chunked(3).forEach { rowItems ->
             val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            rowItems.forEach { row.addView(cell(it), LinearLayout.LayoutParams(cellW, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+            rowItems.forEach { row.addView(cell(it), LinearLayout.LayoutParams(p(197f), ViewGroup.LayoutParams.WRAP_CONTENT)) }
             box.addView(row)
         }
         return box
     }
 
     private fun cell(it: Item): View {
-        val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(2), dp(8), dp(2), dp(6)) }
-        val btn = GlyphButton(context, it.id)
+        val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(p(3f), p(8f), p(3f), p(6f)) }
+        val btn = GlyphButton(context, it.id, k)
         icons[it.id] = btn
-        col.addView(btn, LinearLayout.LayoutParams(dp(54), dp(54)))
+        col.addView(btn, LinearLayout.LayoutParams(p(94f), p(94f)))
         col.addView(TextView(context).apply {
-            text = it.label; setTextColor(Color.WHITE); textSize = 11.5f; gravity = Gravity.CENTER; maxLines = 2
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+            text = it.label; setTextColor(Color.WHITE); setTextSize(TypedValue.COMPLEX_UNIT_PX, 28f * u); gravity = Gravity.CENTER; maxLines = 2
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = p(6f) })
         col.setOnClickListener { _ -> cb.onItem(it.id); refresh() }
         col.setOnTouchListener { v, e ->
             when (e.actionMasked) { MotionEvent.ACTION_DOWN -> v.alpha = 0.6f; MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.alpha = 1f }
@@ -128,39 +148,28 @@ class GameBarView(ctx: Context, private val cb: GameBarCallbacks, private val la
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val maxVol = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
 
-        fun seek(kind: String, max: Int, start: Int, iconFirst: Boolean, onChange: (Int) -> Unit): View {
-            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val icon = GlyphView(context, kind)
-            val sb = SeekBar(context).apply {
-                this.max = max; progress = start.coerceIn(0, max)
-                progressTintList = android.content.res.ColorStateList.valueOf(MINT)
-                thumbTintList = android.content.res.ColorStateList.valueOf(MINT)
-                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF2F4A43.toInt())
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) { if (fromUser) onChange(p) }
-                    override fun onStartTrackingTouch(s: SeekBar?) {}
-                    override fun onStopTrackingTouch(s: SeekBar?) {}
-                })
-            }
-            if (iconFirst) row.addView(icon, LinearLayout.LayoutParams(dp(30), dp(30)))
-            row.addView(sb, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            if (!iconFirst) row.addView(icon, LinearLayout.LayoutParams(dp(30), dp(30)))
-            return row
+        fun seek(max: Int, start: Int, onChange: (Int) -> Unit) = SeekBar(context).apply {
+            this.max = max; progress = start.coerceIn(0, max)
+            progressTintList = android.content.res.ColorStateList.valueOf(MINT)
+            thumbTintList = android.content.res.ColorStateList.valueOf(MINT)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF2F4A43.toInt())
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, pr: Int, fromUser: Boolean) { if (fromUser) onChange(pr) }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
         }
 
         val brightness = runCatching { Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) }.getOrDefault(128)
-        val b = seek("sun", 255, brightness, true) { v -> setBrightness(v.coerceAtLeast(1)) }
-        val v = seek("speaker", maxVol, audio.getStreamVolume(AudioManager.STREAM_MUSIC), false) { p ->
-            runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, p, 0) }
-        }
-        val wrap = LinearLayout(context).apply { orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL }
-        if (landscape) {
-            wrap.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(40) })
-            wrap.addView(v, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(40) })
-        } else {
-            wrap.addView(b); wrap.addView(v)
-        }
-        return wrap
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(p(70f), 0, p(70f), 0) }
+        row.addView(GlyphView(context, "sun", k), LinearLayout.LayoutParams(p(50f), p(50f)))
+        row.addView(seek(255, brightness) { v -> setBrightness(v.coerceAtLeast(1)) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 410f))
+        row.addView(View(context), LinearLayout.LayoutParams(0, 1, 640f))
+        row.addView(seek(maxVol, audio.getStreamVolume(AudioManager.STREAM_MUSIC)) { pr ->
+            runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, pr, 0) }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 350f))
+        row.addView(GlyphView(context, "speaker", k), LinearLayout.LayoutParams(p(50f), p(50f)))
+        return row
     }
 
     /** Brightness needs the "Modify system settings" permission. */
@@ -193,11 +202,15 @@ class GameBarView(ctx: Context, private val cb: GameBarCallbacks, private val la
     }
 
     companion object {
+        /** Where the user last dragged the bar to (kept while the app process lives). */
+        private var offX = 0f
+        private var offY = 0f
+
         /** Percent CPU use between two /proc/stat "cpu" lines, null when it cannot be computed. */
         fun cpuPercent(prev: LongArray?, line: String): Pair<Int?, LongArray?> {
-            val p = line.trim().split(Regex("\\s+"))
-            if (p.size < 8 || p[0] != "cpu") return null to prev
-            val v = LongArray(8) { p[it + 1].toLongOrNull() ?: 0L }
+            val pr = line.trim().split(Regex("\\s+"))
+            if (pr.size < 8 || pr[0] != "cpu") return null to prev
+            val v = LongArray(8) { pr[it + 1].toLongOrNull() ?: 0L }
             val total = v.sum(); val idle = v[3] + v[4]
             val cur = longArrayOf(total, idle)
             if (prev == null) return null to cur
@@ -212,8 +225,8 @@ class GameBarView(ctx: Context, private val cb: GameBarCallbacks, private val la
 
 // ---------------------------------------------------------------------------------------------------------------------
 /** Dark card with chamfered corners, a notch at the top and bottom centre and a glowing mint outline. */
-private class FrameCard(ctx: Context) : LinearLayout(ctx) {
-    private val d = resources.displayMetrics.density
+private class FrameCard(ctx: Context, private val u: Float) : LinearLayout(ctx) {
+    private val d = u * 2.4f
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0xF2101718.toInt() }
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 7f * d; color = 0x3321F0A8; strokeJoin = Paint.Join.ROUND }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f * d; color = MINT; strokeJoin = Paint.Join.ROUND }
@@ -224,8 +237,8 @@ private class FrameCard(ctx: Context) : LinearLayout(ctx) {
     override fun onDraw(c: Canvas) {
         val inset = 4f * d
         val w = width - 2 * inset; val h = height - 2 * inset
-        val cut = 28f * d; val notch = 26f * d
-        val half = min(w * 0.30f, 190f * d)
+        val cut = 55f * u; val notch = 50f * u
+        val half = min(w * 0.2f, 385f * u)
         val cx = inset + w / 2f
         val l = inset; val t = inset; val r = inset + w; val b = inset + h
         path.reset()
@@ -246,11 +259,10 @@ private class FrameCard(ctx: Context) : LinearLayout(ctx) {
 
 // ---------------------------------------------------------------------------------------------------------------------
 /** RAM / FPS / CPU: two segmented arcs (RAM left, CPU right) around a dark box with the three numbers. */
-private class GaugeView(ctx: Context) : View(ctx) {
+private class GaugeView(ctx: Context, private val d: Float) : View(ctx) {
     var ram: Int? = null
     var fps: Int? = null
     var cpu: Int? = null
-    private val d = resources.displayMetrics.density
     private val seg = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val box = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * d; color = 0x7721F0A8 }
     private val boxFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0xFF121B1C.toInt() }
@@ -277,7 +289,7 @@ private class GaugeView(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         arc(c, true, ram); arc(c, false, cpu)
-        val bx = 38f * d; val by = height * 0.10f
+        val bx = 38f * d; val by = height * 0.12f
         rect.set(bx, by, width - bx, height - by)
         c.drawRoundRect(rect, 22f * d, 22f * d, boxFill)
         c.drawRoundRect(rect, 22f * d, 22f * d, box)
@@ -298,9 +310,8 @@ private class GaugeView(ctx: Context) : View(ctx) {
 
 // ---------------------------------------------------------------------------------------------------------------------
 /** Round tool button: dark disc, white line icon; when switched ON it fills green with a mint ring. */
-private class GlyphButton(ctx: Context, private val kind: String) : View(ctx) {
+private class GlyphButton(ctx: Context, private val kind: String, private val d: Float) : View(ctx) {
     var on = false
-    private val d = resources.displayMetrics.density
     private val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -316,8 +327,7 @@ private class GlyphButton(ctx: Context, private val kind: String) : View(ctx) {
 }
 
 /** Bare icon (used next to the sliders). */
-private class GlyphView(ctx: Context, private val kind: String) : View(ctx) {
-    private val d = resources.displayMetrics.density
+private class GlyphView(ctx: Context, private val kind: String, private val d: Float) : View(ctx) {
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(c: Canvas) {
         drawGlyph(c, kind, width / 2f, height / 2f, min(width, height) * 0.38f, ink, d, Color.WHITE)

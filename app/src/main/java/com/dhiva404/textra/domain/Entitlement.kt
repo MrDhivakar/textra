@@ -56,9 +56,12 @@ object Limits {
     fun maxScripts(e: Entitlement) = if (e.isPro) 50 else 3
     fun showAds(e: Entitlement) = !e.isPro
     /** Tap timing (ms). Free keeps a safe middle range; Pro unlocks the full 1-1000 ms range. */
-    fun tapDurationRange(e: Entitlement): LongRange = if (e.isPro) 1L..1000L else 30L..200L
-    fun tapIntervalRange(e: Entitlement): LongRange = if (e.isPro) 1L..1000L else 50L..500L
+    fun tapDurationRange(e: Entitlement): LongRange = if (e.isPro) 0L..1000L else 0L..200L
+    fun tapIntervalRange(e: Entitlement): LongRange = if (e.isPro) 0L..1000L else 0L..500L
+    /** Joystick sensitivity X / Y. */
+    fun sensRange(e: Entitlement): ClosedFloatingPointRange<Float> = if (e.isPro) 0.1f..5f else 0.5f..1.5f
+    fun sensHint(e: Entitlement) = if (e.isPro) "" else "If you want a higher value, please upgrade to PRO ( min 0.10 - max 5.00 )"
     fun tapDelayRange(e: Entitlement): LongRange = if (e.isPro) 0L..5000L else 0L..500L
-    fun timingHint(e: Entitlement) = if (e.isPro) "" else "If you want a higher value, please upgrade to PRO ( min 1ms - max 1000ms ). Free: duration 30-200 ms, interval 50-500 ms."
+    fun timingHint(e: Entitlement) = if (e.isPro) "" else "If you want a higher value, please upgrade to PRO ( min 0ms - max 1000ms ). Free: duration 0-200 ms, interval 0-500 ms."
     fun gameBarMonitoring(e: Entitlement) = true
 }

@@ -37,6 +37,10 @@ data class MappingElementEntity(
     @ColumnInfo(defaultValue = "250") val swipeMs: Long = 250,
     @ColumnInfo(defaultValue = "'[]'") val targetsJson: String = "[]",
     @ColumnInfo(defaultValue = "50") val tapDurationMs: Long = 50,
+    @ColumnInfo(defaultValue = "'TAP'") val mainMode: String = "TAP",
+    @ColumnInfo(defaultValue = "0") val repeatCount: Int = 0,
+    @ColumnInfo(defaultValue = "0") val repeatToggle: Boolean = false,
+    @ColumnInfo(defaultValue = "''") val joyJson: String = "",
 )
 
 @Entity(tableName = "games")
@@ -173,7 +177,7 @@ abstract class TextraDao {
         KeyboardBindingEntity::class, MouseBindingEntity::class, JoystickConfigEntity::class,
         MultiTargetEntity::class, UserSettingsEntity::class,
     ],
-    version = 3, exportSchema = false,
+    version = 5, exportSchema = false,
 )
 abstract class TextraDb : RoomDatabase() {
     abstract fun dao(): TextraDao
@@ -214,8 +218,24 @@ abstract class TextraDb : RoomDatabase() {
             }
         }
 
+        /** v3 -> v4: tap mode of Target 1 of a multi-target button. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE elements ADD COLUMN mainMode TEXT NOT NULL DEFAULT 'TAP'")
+            }
+        }
+
+        /** v4 -> v5: repeat count / toggle and per-joystick sensitivity. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE elements ADD COLUMN repeatCount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE elements ADD COLUMN repeatToggle INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE elements ADD COLUMN joyJson TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun build(ctx: Context) = Room.databaseBuilder(ctx, TextraDb::class.java, "textra.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
     }
 }
 
@@ -228,12 +248,14 @@ internal fun MappingElementEntity.toDomain() = MappingElement(
     x = x, y = y, w = w, h = h, opacity = opacity, colorArgb = color, label = label, enabled = enabled, visible = visible,
     repeatIntervalMs = repeatIntervalMs, holdMs = holdMs, endX = endX, endY = endY, sensitivity = sensitivity,
     uid = uid.ifBlank { java.util.UUID.randomUUID().toString() }, icon = icon, ctrlX = ctrlX, ctrlY = ctrlY,
-    tapDelayMs = tapDelayMs, swipeMs = swipeMs, targets = ProfileJson.targetsFromJson(targetsJson), tapDurationMs = tapDurationMs)
+    tapDelayMs = tapDelayMs, swipeMs = swipeMs, targets = ProfileJson.targetsFromJson(targetsJson), tapDurationMs = tapDurationMs,
+    mainMode = runCatching { TapMode.valueOf(mainMode) }.getOrDefault(TapMode.TAP),
+    repeatCount = repeatCount, repeatToggle = repeatToggle, joy = JoySens.decode(joyJson))
 
 internal fun MappingElement.toEntity(pid: Long) = MappingElementEntity(
     0, pid, type.name, x, y, w, h, opacity, colorArgb, label, enabled, visible,
     repeatIntervalMs, holdMs, endX, endY, sensitivity, uid, icon, ctrlX, ctrlY, tapDelayMs, swipeMs,
-    ProfileJson.targetsToJson(targets).toString(), tapDurationMs)
+    ProfileJson.targetsToJson(targets).toString(), tapDurationMs, mainMode.name, repeatCount, repeatToggle, joy.encode())
 
 private fun SensitivityProfileEntity.toValues() = SensitivityProfile(x, y, swipe, leftSide, rightSide, mouse)
 private fun SensitivityProfile.toEntity(pid: Long?, name: String, preset: Boolean, id: Long = 0) =

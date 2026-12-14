@@ -46,7 +46,7 @@ object ProfileJson {
                 put("holdMs", e.holdMs); put("endX", e.endX.toDouble()); put("endY", e.endY.toDouble())
                 put("sensitivity", e.sensitivity.toDouble()); put("icon", e.icon)
                 put("ctrlX", e.ctrlX.toDouble()); put("ctrlY", e.ctrlY.toDouble())
-                put("tapDelayMs", e.tapDelayMs); put("swipeMs", e.swipeMs); put("tapDurationMs", e.tapDurationMs)
+                put("tapDelayMs", e.tapDelayMs); put("swipeMs", e.swipeMs); put("tapDurationMs", e.tapDurationMs); put("mainMode", e.mainMode.name); put("repeatCount", e.repeatCount); put("repeatToggle", e.repeatToggle); put("joy", e.joy.encode())
                 put("targets", targetsToJson(e.targets))
             })
         }
@@ -75,7 +75,7 @@ object ProfileJson {
 
     fun targetsToJson(list: List<Target>): JSONArray = JSONArray().also { a ->
         list.forEach { a.put(JSONObject().put("x", it.p.x.toDouble()).put("y", it.p.y.toDouble())
-            .put("delay", it.delayMs).put("hold", it.holdMs).put("dbl", it.doubleTap)) }
+            .put("delay", it.delayMs).put("hold", it.holdMs).put("dbl", it.doubleTap).put("rep", it.repeat).put("int", it.intervalMs).put("cnt", it.maxCount)) }
     }
 
     fun targetsFromJson(s: String?): List<Target> = try {
@@ -86,7 +86,8 @@ object ProfileJson {
         val o = a.getJSONObject(i)
         val x = o.getDouble("x").toFloat(); val y = o.getDouble("y").toFloat()
         if (x.isNaN() || y.isNaN() || x < 0f || x > 1f || y < 0f || y > 1f) throw ProfileFormatException("target $i out of range")
-        Target(NormPoint(x, y), o.optLong("delay", 0).coerceIn(0, 60_000), o.optLong("hold", 50).coerceIn(1, 60_000), o.optBoolean("dbl", false))
+        Target(NormPoint(x, y), o.optLong("delay", 0).coerceIn(0, 60_000), o.optLong("hold", 50).coerceIn(0, 60_000), o.optBoolean("dbl", false),
+            o.optBoolean("rep", false), o.optLong("int", 100).coerceIn(0, 60_000), o.optInt("cnt", 0).coerceIn(0, 100_000))
     }
 
     // ------------------------------------------------------------ import
@@ -142,7 +143,7 @@ object ProfileJson {
                 opacity = unit("opacity"), colorArgb = e.getInt("color"),
                 label = e.optString("label").take(24), enabled = e.optBoolean("enabled", true),
                 visible = e.optBoolean("visible", true),
-                repeatIntervalMs = e.getLong("repeatIntervalMs").coerceIn(10, 60_000),
+                repeatIntervalMs = e.getLong("repeatIntervalMs").coerceIn(0, 60_000),
                 holdMs = e.getLong("holdMs").coerceIn(0, 600_000),
                 endX = unit("endX"), endY = unit("endY"),
                 sensitivity = e.getDouble("sensitivity").toFloat().coerceIn(0.1f, 5f),
@@ -151,7 +152,10 @@ object ProfileJson {
                 ctrlX = ctrl("ctrlX"), ctrlY = ctrl("ctrlY"),
                 tapDelayMs = e.optLong("tapDelayMs", 0).coerceIn(0, 60_000),
                 swipeMs = e.optLong("swipeMs", 250).coerceIn(10, 10_000),
-                tapDurationMs = e.optLong("tapDurationMs", 50).coerceIn(1, 5_000),
+                tapDurationMs = e.optLong("tapDurationMs", 50).coerceIn(0, 5_000),
+                mainMode = runCatching { TapMode.valueOf(e.optString("mainMode", "TAP")) }.getOrDefault(TapMode.TAP),
+                repeatCount = e.optInt("repeatCount", 0).coerceIn(0, 100_000), repeatToggle = e.optBoolean("repeatToggle", false),
+                joy = JoySens.decode(e.optString("joy", "")),
                 targets = e.optJSONArray("targets")?.let { targetsFromArray(it) } ?: emptyList(),
             )
         }

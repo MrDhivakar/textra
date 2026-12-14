@@ -29,7 +29,22 @@ enum class ElementType(val label: String, val help: String = "") {
 }
 
 /** One extra target of a multi-target / sequence element. Delay is relative to the start (multi) or after the previous step (sequence). */
-data class Target(val p: NormPoint, val delayMs: Long = 0, val holdMs: Long = 50, val doubleTap: Boolean = false)
+/** How one target of a multi-target button is tapped. */
+enum class TapMode(val label: String) { TAP("Tap"), REPEAT("Repeat Tap"), DOUBLE("Double Tap") }
+
+/**
+ * One extra target of a multi-target / sequence element. Delay is relative to the start (multi) or after the previous step (sequence).
+ * Every target has its own tap duration ([holdMs]), mode (tap / repeat / double) and repeat [intervalMs].
+ */
+data class Target(
+    val p: NormPoint, val delayMs: Long = 0, val holdMs: Long = 50, val doubleTap: Boolean = false,
+    val repeat: Boolean = false, val intervalMs: Long = 100,
+    /** Repeat tap only: how many taps. 0 = endless. */
+    val maxCount: Int = 0,
+) {
+    val mode: TapMode get() = if (doubleTap) TapMode.DOUBLE else if (repeat) TapMode.REPEAT else TapMode.TAP
+    fun withMode(m: TapMode) = copy(doubleTap = m == TapMode.DOUBLE, repeat = m == TapMode.REPEAT)
+}
 
 /** Geometry is normalized (0..1). w/h are fractions of the shorter screen side. */
 data class MappingElement(
@@ -60,6 +75,14 @@ data class MappingElement(
     val targets: List<Target> = emptyList(),
     /** How long each tap keeps the finger down (Tap / Double tap / Repeat tap / Release tap). */
     val tapDurationMs: Long = 50,
+    /** Multi-target only: how Target 1 (the element's own position) is tapped. Its duration = [tapDurationMs], interval = [repeatIntervalMs]. */
+    val mainMode: TapMode = TapMode.TAP,
+    /** Repeat tap (and Target 1 of a multi-target in repeat mode): number of taps, 0 = endless. */
+    val repeatCount: Int = 0,
+    /** Repeat tap: tap the control once to start (endless/counted), tap again to stop. */
+    val repeatToggle: Boolean = false,
+    /** Joystick sensitivity sheet. */
+    val joy: JoySens = JoySens(),
 ) {
     val hasSeparateControl: Boolean get() = ctrlX >= 0f && ctrlY >= 0f
     val controlX: Float get() = if (hasSeparateControl) ctrlX else x
@@ -97,12 +120,13 @@ fun MappingElement.toAction(): MappingAction? {
     val core: MappingAction = when (type) {
         ElementType.TAP, ElementType.RELEASE -> MappingAction.Tap(p, tapDurationMs)
         ElementType.DOUBLE_TAP -> MappingAction.DoubleTap(p, 80, tapDurationMs)
-        ElementType.REPEAT_TAP -> MappingAction.RepeatTap(p, repeatIntervalMs, null, tapDurationMs)
+        ElementType.REPEAT_TAP -> MappingAction.RepeatTap(p, repeatIntervalMs, repeatCount.takeIf { it > 0 }, tapDurationMs)
         ElementType.HOLD -> MappingAction.Hold(p, holdMs.takeIf { it > 0 })
         ElementType.SWIPE -> MappingAction.Swipe(p, NormPoint(endX, endY), swipeMs)
         ElementType.KEYBOARD_BINDING, ElementType.MOUSE_BINDING -> MappingAction.Hold(p, null)
         ElementType.MULTI_TARGET -> MappingAction.MultiTarget(
-            (listOf(Target(p, holdMs = tapDurationMs)) + targets.ifEmpty { listOf(Target(NormPoint(endX, endY), holdMs = tapDurationMs)) }).flatMap { it.expand() }
+            (listOf(Target(p, holdMs = tapDurationMs, doubleTap = mainMode == TapMode.DOUBLE, repeat = mainMode == TapMode.REPEAT, intervalMs = repeatIntervalMs, maxCount = repeatCount)) +
+                targets.ifEmpty { listOf(Target(NormPoint(endX, endY), holdMs = tapDurationMs)) }).flatMap { it.expand() }
         )
         ElementType.SEQUENCE -> {
             val all = listOf(Target(p)) + targets
@@ -118,5 +142,12 @@ fun MappingElement.toAction(): MappingAction? {
 }
 
 /** A double-tap target becomes two timed taps on the same pointer position. */
+/** True when releasing the control must stop a repeating tap (endless repeat that is not in toggle mode). */
+fun MappingElement.stopsOnRelease(): Boolean = !repeatToggle && when (type) {
+    ElementType.REPEAT_TAP -> repeatCount == 0
+    ElementType.MULTI_TARGET -> (mainMode == TapMode.REPEAT && repeatCount == 0) || targets.any { it.repeat && it.maxCount == 0 }
+    else -> false
+}
+
 fun Target.expand(): List<Target> =
     if (doubleTap) listOf(copy(doubleTap = false), copy(doubleTap = false, delayMs = delayMs + holdMs + 80)) else listOf(this)

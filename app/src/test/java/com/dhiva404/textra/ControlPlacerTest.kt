@@ -29,3 +29,54 @@ class ControlPlacerTest {
         assertEquals(els.map { it.x to it.y }, out.map { it.x to it.y })
     }
 }
+
+class MultiTargetModesTest {
+    @Test fun eachTargetKeepsItsOwnMode() {
+        val e = MappingElement(
+            type = ElementType.MULTI_TARGET, x = 0.2f, y = 0.2f, tapDurationMs = 40, repeatIntervalMs = 120, mainMode = TapMode.REPEAT,
+            targets = listOf(Target(NormPoint(0.6f, 0.5f), holdMs = 70).withMode(TapMode.DOUBLE), Target(NormPoint(0.7f, 0.5f), holdMs = 90, intervalMs = 60).withMode(TapMode.REPEAT)),
+        )
+        val a = e.toAction() as MappingAction.MultiTarget
+        val t = a.targets
+        assertTrue(t[0].repeat); assertEquals(120L, t[0].intervalMs); assertEquals(40L, t[0].holdMs)
+        assertEquals(2, t.count { !it.repeat })                 // the double-tap target became 2 timed taps
+        assertTrue(t.last().repeat); assertEquals(60L, t.last().intervalMs); assertEquals(90L, t.last().holdMs)
+    }
+
+    @Test fun targetJsonRoundTrip() {
+        val l = listOf(Target(NormPoint(0.3f, 0.4f), 10, 55, false, true, 80))
+        val back = ProfileJson.targetsFromJson(ProfileJson.targetsToJson(l).toString())
+        assertEquals(l, back)
+    }
+}
+
+class RepeatAndJoyTest {
+    @Test fun endlessRepeatStopsOnReleaseButCountedAndToggleDoNot() {
+        val endless = MappingElement(type = ElementType.REPEAT_TAP)
+        assertTrue(endless.stopsOnRelease())
+        assertFalse(endless.copy(repeatCount = 5).stopsOnRelease())
+        assertFalse(endless.copy(repeatToggle = true).stopsOnRelease())
+        val a = endless.copy(repeatCount = 5).toAction() as MappingAction.RepeatTap
+        assertEquals(5, a.maxCount)
+        assertNull((endless.toAction() as MappingAction.RepeatTap).maxCount)
+    }
+
+    @Test fun joySensRoundTripAndShaping() {
+        val j = JoySens(global = false, lx = 0.5f, ly = 0.6f, rx = 2f, ry = 1.5f, accel = true)
+        assertEquals(j, JoySens.decode(j.encode()))
+        assertEquals("", JoySens().encode())
+        val left = JoyShaper.shape(JoySens(global = false, lx = 0.5f, ly = 1f, rx = 2f, ry = 1f), JoystickOutput(-0.6f, 0f), 1f)
+        assertEquals(-0.3f, left.x, 0.001f)
+        val right = JoyShaper.shape(JoySens(global = false, lx = 0.5f, ly = 1f, rx = 2f, ry = 1f), JoystickOutput(0.6f, 0f), 1f)
+        assertEquals(1f, right.x, 0.001f)                       // 1.2 clamped to max displacement 1
+        val acc = JoyShaper.shape(JoySens(accel = true), JoystickOutput(0.25f, 0f), 1f)
+        assertTrue(acc.x > 0.25f)                               // small push already moves further
+    }
+}
+
+class ZeroMeansTenthMsTest {
+    @Test fun zeroIntervalAndDurationStayZeroInTheAction() {
+        val a = MappingElement(type = ElementType.REPEAT_TAP, repeatIntervalMs = 0, tapDurationMs = 0).toAction() as MappingAction.RepeatTap
+        assertEquals(0L, a.intervalMs); assertEquals(0L, a.durationMs)   // the backend turns 0 into 0.1 ms
+    }
+}

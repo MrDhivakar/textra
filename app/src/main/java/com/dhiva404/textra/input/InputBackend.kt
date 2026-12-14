@@ -1,12 +1,25 @@
 package com.dhiva404.textra.input
 
+/**
+ * Waits [ms] milliseconds. 0 means 0.1 ms (100 microseconds) - the shortest tap duration / interval TEXTRA offers.
+ * delay() cannot wait less than 1 ms, so the 0.1 ms case spins on the nanosecond clock. Android timestamps input in whole
+ * milliseconds and every injection call itself takes a fraction of a millisecond, so this is "as fast as the system allows".
+ */
+internal suspend fun waitMs(ms: Long) {
+    if (ms > 0) { kotlinx.coroutines.delay(ms); return }
+    val end = System.nanoTime() + 100_000L
+    while (System.nanoTime() < end) { /* spin */ }
+    kotlinx.coroutines.yield()                 // stay cancellable
+}
+
 sealed interface InjectionResult {
     data object Success : InjectionResult
     data class Unsupported(val reason: String) : InjectionResult
     data class Failed(val reason: String) : InjectionResult
 }
 
-data class PointerTap(val x: Float, val y: Float, val delayMs: Long = 0, val holdMs: Long = 50)
+/** [repeat] = keep tapping every [intervalMs] until the coroutine is cancelled (button released). */
+data class PointerTap(val x: Float, val y: Float, val delayMs: Long = 0, val holdMs: Long = 50, val repeat: Boolean = false, val intervalMs: Long = 100, val maxCount: Int = 0)
 
 data class BackendCapabilities(
     val canTap: Boolean,
