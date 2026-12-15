@@ -22,7 +22,8 @@ enum class ElementType(val label: String, val help: String = "") {
     DPAD("D-pad", "Four direction stick (keys/buttons)."),
     SEQUENCE("Action sequence", "Runs several taps one after another."),
     KEYBOARD_BINDING("Keyboard binding", "Finger held while the bound key is held."),
-    MOUSE_BINDING("Mouse binding", "Finger held while the bound mouse button is held");
+    MOUSE_BINDING("Mouse binding", "Finger held while the bound mouse button is held"),
+    SENSITIVITY("Sensitivity", "Place it over a joystick: that joystick uses its sensitivity. It is hidden while you play.");
 
     val isContinuous get() = this == JOYSTICK || this == DPAD
     val usesTargets get() = this == MULTI_TARGET || this == SEQUENCE
@@ -135,7 +136,7 @@ fun MappingElement.toAction(): MappingAction? {
                 Step(a, t.delayMs)
             })
         }
-        ElementType.JOYSTICK, ElementType.DPAD -> return null
+        ElementType.JOYSTICK, ElementType.DPAD, ElementType.SENSITIVITY -> return null
     }
     val oneShot = type != ElementType.HOLD && type != ElementType.KEYBOARD_BINDING && type != ElementType.MOUSE_BINDING && type != ElementType.REPEAT_TAP
     return if (tapDelayMs > 0 && oneShot) MappingAction.Sequence(listOf(Step(MappingAction.Delay(tapDelayMs)), Step(core))) else core

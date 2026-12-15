@@ -80,3 +80,20 @@ class ZeroMeansTenthMsTest {
         assertEquals(0L, a.intervalMs); assertEquals(0L, a.durationMs)   // the backend turns 0 into 0.1 ms
     }
 }
+
+class SensitivityMergeTest {
+    private val screen = ScreenSize(2400, 1080)
+
+    @Test fun sensitivityOverAJoystickIsMergedAndHasNoControl() {
+        val stick = MappingElement(type = ElementType.JOYSTICK, x = 0.2f, y = 0.68f, ctrlX = 0.2f, ctrlY = 0.68f, w = 0.3f, h = 0.3f)
+        val joy = JoySens(global = false, lx = 1.4f, ly = 1.4f, rx = 1.4f, ry = 1.4f, accel = true)
+        val sens = MappingElement(type = ElementType.SENSITIVITY, x = 0.21f, y = 0.67f, w = 0.3f, h = 0.3f, joy = joy)
+        val tap = MappingElement(x = 0.9f, y = 0.2f)
+        val placed = ControlPlacer.place(listOf(stick, sens, tap), screen)
+        assertEquals(sens, placed[1])                              // never gets a control circle
+        val merged = ControlPlacer.merge(placed, screen)
+        assertEquals(joy, merged[0].joy)                           // the stick under it uses the settings
+        assertTrue(merged[2].joy.global)                           // other buttons untouched
+        assertEquals(JoySens(), placed[0].joy)                     // and nothing is saved into the stick itself
+    }
+}

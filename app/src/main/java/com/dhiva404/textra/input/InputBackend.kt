@@ -43,6 +43,9 @@ interface InputBackend {
     suspend fun touchUp(pointerId: Int): InjectionResult
     suspend fun injectMultiTouch(taps: List<PointerTap>): InjectionResult
     suspend fun cancelAll()
+
+    /** Pointers this backend currently holds down (0 when unknown). */
+    fun activePointers(): Int = 0
 }
 
 /** Honest placeholder: reports why a backend cannot be used and never pretends to inject. */

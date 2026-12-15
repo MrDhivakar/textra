@@ -26,7 +26,7 @@ object ControlPlacer {
         val targets = ArrayList<Circle>()
         val tr = 0.05f * short
         els.forEach { e ->
-            if (!e.enabled) return@forEach
+            if (!e.enabled || e.type == ElementType.SENSITIVITY) return@forEach
             if (e.type.isContinuous) targets += Circle(e.x * w, e.y * h, max(e.w * short / 2f, tr))
             else {
                 targets += Circle(e.x * w, e.y * h, tr)
@@ -40,6 +40,7 @@ object ControlPlacer {
         val out = ArrayList<MappingElement>(els.size)
         val pending = ArrayList<Int>()
         els.forEachIndexed { i, e ->
+            if (e.type == ElementType.SENSITIVITY) { out += e; return@forEachIndexed }   // editor-only marker, no control in the game
             val r = ctrlRadius(e)
             if (e.hasSeparateControl && !hitsTarget(e.ctrlX * w, e.ctrlY * h, r)) {
                 placed += Circle(e.ctrlX * w, e.ctrlY * h, r); out += e
@@ -57,6 +58,26 @@ object ControlPlacer {
             out[i] = e.copy(ctrlX = spot.first, ctrlY = spot.second)
         }
         return out
+    }
+
+    /**
+     * "Sensitivity" elements are invisible in the game: a joystick whose circle (or game-stick target) is under the centre of
+     * a Sensitivity element simply uses that element's sensitivity settings. Only used for the running copy, never saved.
+     */
+    fun merge(els: List<MappingElement>, screen: ScreenSize, scale: Float = 1f): List<MappingElement> {
+        val sens = els.filter { it.type == ElementType.SENSITIVITY && it.enabled }
+        if (sens.isEmpty()) return els
+        val w = screen.widthPx.toFloat(); val h = screen.heightPx.toFloat()
+        val short = minOf(w, h)
+        return els.map { e ->
+            if (!e.type.isContinuous) return@map e
+            val r = max(e.w * short * scale, 0.07f * short) / 2f
+            val s = sens.firstOrNull { s ->
+                hypot(s.x * w - e.controlX * w, s.y * h - e.controlY * h) <= r ||
+                    hypot(s.x * w - e.x * w, s.y * h - e.y * h) <= r
+            }
+            if (s == null) e else e.copy(joy = s.joy)
+        }
     }
 
     private fun candidates(stick: Boolean): List<Pair<Float, Float>> {

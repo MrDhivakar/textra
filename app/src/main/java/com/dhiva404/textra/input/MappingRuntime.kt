@@ -56,6 +56,9 @@ class MappingRuntime(
     }
 
     /** User stopped mapping / game closed / overlay disabled / permission revoked / service disconnected. */
+    /** True when no control, key or stick is currently held. */
+    fun isIdle(): Boolean = synchronized(lock) { pressedElements.isEmpty() && sticks.isEmpty() && pressedKeys.isEmpty() && pressedMouse.isEmpty() }
+
     fun stop(): Unit = synchronized(lock) { _running.value = false; releaseAllLocked() }
 
     private fun releaseAllLocked() {
@@ -69,7 +72,8 @@ class MappingRuntime(
     fun press(uid: String): Boolean = synchronized(lock) {
         val el = byUid[uid] ?: return false
         if (!_running.value || !el.enabled) return false
-        if (!pressedElements.add(uid)) return true
+        // A release that never arrived must not leave the button dead: press again re-triggers unless it is really still running.
+        if (!pressedElements.add(uid) && executor.isActive("el:$uid")) return true
         when (el.type) {
             ElementType.RELEASE -> {}
             ElementType.JOYSTICK, ElementType.DPAD -> return false // driven by stickInput / directions

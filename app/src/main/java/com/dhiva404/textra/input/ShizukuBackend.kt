@@ -291,6 +291,8 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         }
     }
 
+    override fun activePointers(): Int = ptrs.size
+
     override suspend fun cancelAll() {
         mutex.withLock {
             if (ptrs.isNotEmpty()) send(MotionEvent.ACTION_CANCEL)

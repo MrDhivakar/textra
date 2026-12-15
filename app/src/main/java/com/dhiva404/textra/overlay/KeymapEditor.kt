@@ -134,6 +134,7 @@ class KeymapEditorView(
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
         add("＋ Tap", ElementType.TAP); add("＋ Repeat", ElementType.REPEAT_TAP); add("＋ Double", ElementType.DOUBLE_TAP)
         add("＋ Hold", ElementType.HOLD); add("＋ Multi", ElementType.MULTI_TARGET); add("＋ Joystick", ElementType.JOYSTICK)
+        add("＋ Sensitivity", ElementType.SENSITIVITY)
         return row
     }
 
@@ -145,6 +146,7 @@ class KeymapEditorView(
         val title = when {
             el == null -> "Tap a button to edit it"
             el.type == ElementType.JOYSTICK -> "Joystick $idx"
+            el.type == ElementType.SENSITIVITY -> "Sensitivity $idx"
             else -> "Trigger $idx"
         }
         val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, dp(6)) }
@@ -168,7 +170,8 @@ class KeymapEditorView(
         quickBody.addView(bottom)
     }
 
-    private fun sizeRange(el: MappingElement) = if (el.type == ElementType.JOYSTICK) 0.12f..0.50f else 0.05f..0.30f
+    private fun isStick(el: MappingElement) = el.type == ElementType.JOYSTICK || el.type == ElementType.SENSITIVITY
+    private fun sizeRange(el: MappingElement) = if (isStick(el)) 0.12f..0.50f else 0.05f..0.30f
 
     private fun sizeControl(el: MappingElement?): View {
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -199,6 +202,32 @@ class KeymapEditorView(
         row.addView(sb, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(round("＋") { sb.progress = (sb.progress + 4).coerceAtMost(100); resize(sb.progress) }, LinearLayout.LayoutParams(dp(38), dp(38)))
         col.addView(row)
+
+        // Visible: 0 = hidden in the game (the button still works), 100 = fully shown
+        if (el != null && el.type != ElementType.SENSITIVITY) {
+            col.addView(label("Visible", 12f, 0xFF9AA8A9.toInt()))
+            val vis = SeekBar(context).apply {
+                max = 100
+                progressTintList = android.content.res.ColorStateList.valueOf(mint)
+                thumbTintList = android.content.res.ColorStateList.valueOf(mint)
+                progress = ((el.opacity / 0.8f) * 100f).roundToInt().coerceIn(0, 100)
+            }
+            val pct = label("${vis.progress}%", 12f, Color.WHITE)
+            vis.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    pct.text = if (p == 0) "hidden" else "$p%"
+                    update(el.uid) { it.copy(opacity = p / 100f * 0.8f) }
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+            if (vis.progress == 0) pct.text = "hidden"
+            val vrow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            vrow.addView(vis, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            vrow.addView(pct, LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.WRAP_CONTENT))
+            col.addView(vrow)
+        }
         return col
     }
 
@@ -249,7 +278,7 @@ class KeymapEditorView(
     /** Arrow keys: move the selected circle by [dx],[dy] screen pixels * 2. */
     private fun nudge(dx: Int, dy: Int) {
         val el = current() ?: return
-        val kind = if (el.type == ElementType.JOYSTICK) Kind.STICK else selKind
+        val kind = if (isStick(el)) Kind.STICK else selKind
         val sc = app.executor.screenSize()
         val p = posOf(el, kind, selIndex)
         val n = NormPoint((p.x + dx * 2f / sc.widthPx).coerceIn(0f, 1f), (p.y + dy * 2f / sc.heightPx).coerceIn(0f, 1f))
@@ -268,6 +297,9 @@ class KeymapEditorView(
         )
         val el = when (type) {
             ElementType.JOYSTICK -> base.copy(x = 0.2f, y = 0.68f, ctrlX = 0.2f, ctrlY = 0.68f, w = 0.3f, h = 0.3f, label = "")
+            // invisible in the game: drop it on a joystick and that joystick uses these settings (a bit faster by default)
+            ElementType.SENSITIVITY -> base.copy(x = 0.2f, y = 0.68f, ctrlX = 0.2f, ctrlY = 0.68f, w = 0.3f, h = 0.3f, label = "",
+                colorArgb = 0xFF6FA8FF.toInt(), joy = JoySens(global = false, lx = 1.3f, ly = 1.3f, rx = 1.3f, ry = 1.3f))
             ElementType.MULTI_TARGET -> base.copy(targets = listOf(Target(NormPoint(0.62f, 0.5f), holdMs = base.tapDurationMs)))
             else -> base
         }
@@ -284,9 +316,9 @@ class KeymapEditorView(
         layer.removeAllViews(); markers.clear()
         els.forEachIndexed { idx, el ->
             val sel = el.uid == selected
-            if (el.type == ElementType.JOYSTICK) {
+            if (isStick(el)) {
                 val size = max(dp(70), (el.w * short).toInt())
-                addMarker(el, Kind.STICK, 0, "Stick", size, sel, el.x, el.y)
+                addMarker(el, Kind.STICK, 0, if (el.type == ElementType.SENSITIVITY) "Sens ${idx + 1}" else "Stick", size, sel, el.x, el.y)
             } else {
                 val size = max(dp(48), (el.w * short).toInt())
                 addMarker(el, Kind.TRIGGER, 0, "Trigger ${idx + 1}", size, sel, el.controlX, el.controlY)
@@ -298,7 +330,7 @@ class KeymapEditorView(
     }
 
     private fun addMarker(el: MappingElement, kind: Kind, index: Int, text: String, size: Int, sel: Boolean, nx: Float, ny: Float) {
-        val m = MarkerView(context, text, size, kind, sel)
+        val m = MarkerView(context, text, size, kind, sel, if (el.type == ElementType.SENSITIVITY) 0xFF6FA8FF.toInt() else null)
         val (cx, cy) = px(nx, ny)
         layer.addView(m, FrameLayout.LayoutParams(size, size))
         m.x = cx - size / 2f; m.y = cy - size / 2f
@@ -335,7 +367,7 @@ class KeymapEditorView(
     override fun dispatchDraw(canvas: Canvas) {
         // dashed line from every trigger to its targets
         els.forEach { el ->
-            if (el.type == ElementType.JOYSTICK) return@forEach
+            if (isStick(el)) return@forEach
             val (tx, ty) = px(el.controlX, el.controlY)
             val (ax, ay) = px(el.x, el.y)
             canvas.drawLine(tx, ty, ax, ay, linePaint)
@@ -352,7 +384,7 @@ class KeymapEditorView(
         panelScroll.visibility = View.VISIBLE
         val idx = els.indexOfFirst { it.uid == el.uid } + 1
         panel.setPadding(dp(18), dp(16), dp(18), dp(16))
-        val titleText = if (el.type == ElementType.JOYSTICK) "Sensitivity Settings$idx" else "Trigger Settings$idx"
+        val titleText = if (isStick(el)) "Sensitivity Settings$idx" else "Trigger Settings$idx"
         panel.addView(label(titleText, 20f, Color.WHITE, bold = true))
 
         val tapFamily = el.type in setOf(ElementType.TAP, ElementType.REPEAT_TAP, ElementType.DOUBLE_TAP, ElementType.RELEASE, ElementType.HOLD)
@@ -376,9 +408,14 @@ class KeymapEditorView(
             ElementType.HOLD -> panel.addView(slider("Hold Duration (0 = while pressed)", el.holdMs.coerceIn(0, 5000), 0L..5000L, zeroText = "while pressed") { v -> update(el.uid) { it.copy(holdMs = v) } })
             ElementType.MULTI_TARGET -> panel.addView(targetPanel(el))
             ElementType.JOYSTICK -> panel.addView(joyPanel(el))
+            ElementType.SENSITIVITY -> {
+                panel.addView(label("Place this circle over your joystick (it can sit on the joystick circle or on the game's own stick). " +
+                    "While you play it is hidden and that joystick uses these settings.", 12f, mint))
+                panel.addView(joyPanel(el))
+            }
             else -> {}
         }
-        Limits.timingHint(pro).takeIf { it.isNotEmpty() && el.type != ElementType.JOYSTICK }?.let { hint ->
+        Limits.timingHint(pro).takeIf { it.isNotEmpty() && !isStick(el) }?.let { hint ->
             panel.addView(label(hint, 12f, mint).apply {
                 setPadding(0, dp(8), 0, 0)
                 // tap the hint to open TEXTRA's PRO screen
@@ -651,7 +688,7 @@ class KeymapEditorView(
     }
 
     // ------------------------------------------------------------ marker view
-    private inner class MarkerView(ctx: Context, private val text: String, private val size: Int, private val kind: Kind, sel: Boolean) : View(ctx) {
+    private inner class MarkerView(ctx: Context, private val text: String, private val size: Int, private val kind: Kind, sel: Boolean, private val tint: Int? = null) : View(ctx) {
         var selectedFlag = sel
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * d }
@@ -659,7 +696,7 @@ class KeymapEditorView(
 
         override fun onDraw(c: Canvas) {
             val r = size / 2f - stroke.strokeWidth
-            val base = when (kind) { Kind.TRIGGER -> mint; Kind.TARGET -> 0xFFFFC857.toInt(); Kind.EXTRA -> 0xFFFFC857.toInt(); Kind.STICK -> mint }
+            val base = when (kind) { Kind.TRIGGER -> mint; Kind.TARGET -> 0xFFFFC857.toInt(); Kind.EXTRA -> 0xFFFFC857.toInt(); Kind.STICK -> tint ?: mint }
             fill.color = base; fill.alpha = if (selectedFlag) 110 else 55
             stroke.color = if (selectedFlag) Color.WHITE else base
             c.drawCircle(size / 2f, size / 2f, r, fill); c.drawCircle(size / 2f, size / 2f, r, stroke)

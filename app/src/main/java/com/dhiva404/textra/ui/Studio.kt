@@ -338,7 +338,7 @@ private fun AddElementDialog(onDismiss: () -> Unit, onPick: (ElementType) -> Uni
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Add mapping element") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                ElementType.entries.forEach { t ->
+                ElementType.entries.filter { it != ElementType.SENSITIVITY }.forEach { t ->
                     Column(Modifier.fillMaxWidth().clickable { onPick(t) }.padding(vertical = 8.dp)) {
                         Text(t.label, fontWeight = FontWeight.Bold); Muted(t.help)
                     }

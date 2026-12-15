@@ -39,6 +39,10 @@ class ActionExecutor(
 
     fun isActive(key: String): Boolean = jobs[key]?.isActive == true
 
+    fun anyJobActive(): Boolean = jobs.values.any { it.isActive }
+
+    fun activePointers(): Int = backend().activePointers()
+
     fun cancelAll() {
         jobs.values.forEach { it.cancel() }
         jobs.clear()

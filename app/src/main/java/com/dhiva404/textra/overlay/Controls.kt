@@ -22,6 +22,7 @@ interface ControlCallbacks {
 class ControlView(ctx: Context, val el: MappingElement, private val cb: ControlCallbacks) : View(ctx) {
     var editMode = false
     private var pressed = false
+    private var activeId = -1
     private var knobX = 0f
     private var knobY = 0f
     private var lastRawX = 0f
@@ -71,19 +72,31 @@ class ControlView(ctx: Context, val el: MappingElement, private val cb: ControlC
         }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                activeId = e.getPointerId(0)
                 pressed = true; performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                 if (el.type.isContinuous) stickTo(e.x, e.y) else cb.press(el.uid)
                 invalidate()
             }
-            MotionEvent.ACTION_MOVE -> if (el.type.isContinuous) stickTo(e.x, e.y)
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                pressed = false
-                if (el.type.isContinuous) { knobX = 0f; knobY = 0f; cb.stick(el.uid, 0f, 0f) } else cb.release(el.uid)
-                invalidate()
+            MotionEvent.ACTION_MOVE -> if (pressed && el.type.isContinuous) {
+                // follow the finger that started the press, not "pointer 0" (which changes when another finger lifts)
+                val i = e.findPointerIndex(activeId).takeIf { it >= 0 } ?: 0
+                stickTo(e.getX(i), e.getY(i))
             }
+            MotionEvent.ACTION_POINTER_UP -> if (pressed && e.getPointerId(e.actionIndex) == activeId) finishPress()
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> finishPress()
         }
         return true
     }
+
+    /** Always lets go of the element: on lift, cancel, a second finger lifting the first, or the window disappearing. */
+    private fun finishPress() {
+        if (!pressed) return
+        pressed = false; activeId = -1
+        if (el.type.isContinuous) { knobX = 0f; knobY = 0f; cb.stick(el.uid, 0f, 0f) } else cb.release(el.uid)
+        invalidate()
+    }
+
+    override fun onDetachedFromWindow() { if (!editMode) finishPress(); super.onDetachedFromWindow() }
 
     private fun stickTo(px: Float, py: Float) {
         val radius = min(width, height) / 2f

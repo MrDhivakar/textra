@@ -117,7 +117,7 @@ class OverlayService : Service(), ControlCallbacks {
     private suspend fun begin(profileId: Long) {
         settings = app.settings.current()
         loaded = if (profileId > 0) loadProfile(profileId) else null
-        app.runtime.load(loaded)
+        loadRuntime()
         userWantsMapping = loaded != null
         if (userWantsMapping) app.runtime.start()
         OverlayController._state.value = OverlayController.State(true, profileId, userWantsMapping, true, false, "")
@@ -127,6 +127,17 @@ class OverlayService : Service(), ControlCallbacks {
         scope.launch { app.settings.flow.collectLatest { onSettings(it) } }
         scope.launch { ForegroundMonitor.foreground.collectLatest { pickProfileFor(it); applyGameState() } }
         scope.launch { monitor() }
+        scope.launch { pointerWatchdog() }
+    }
+
+    /** Safety net: a pointer that stays down although nothing is pressed (a lost release) is lifted so controls never stay stuck. */
+    private suspend fun pointerWatchdog() {
+        var stuck = 0
+        while (currentCoroutineContext().isActive) {
+            delay(1000)
+            if (app.runtime.isIdle() && !app.executor.anyJobActive() && app.executor.activePointers() > 0) stuck++ else stuck = 0
+            if (stuck >= 6) { stuck = 0; app.executor.cancelAll() }
+        }
     }
 
     /** A game came to the front: use the profile saved for it (so every saved button shows up without extra steps). */
@@ -136,9 +147,15 @@ class OverlayService : Service(), ControlCallbacks {
         if (cur != null && (cur.packageName == pkg || cur.packageName == null)) return
         val p = app.profiles.observe().first().filter { it.packageName == pkg }.maxByOrNull { it.lastUsedAt } ?: return
         loaded = loadProfile(p.id) ?: return
-        app.runtime.load(loaded)
+        loadRuntime()
         userWantsMapping = true
         rebuild()
+    }
+
+    /** The running copy: Sensitivity elements are merged into the joysticks they sit on (never saved). */
+    private fun loadRuntime() {
+        val l = loaded
+        app.runtime.load(l?.copy(elements = ControlPlacer.merge(l.elements, app.executor.screenSize(), settings.overlayScale)))
     }
 
     private suspend fun loadProfile(id: Long): MappingRuntime.Loaded? {
@@ -230,12 +247,12 @@ class OverlayService : Service(), ControlCallbacks {
         val screen = app.executor.screenSize()
         val short = min(screen.widthPx, screen.heightPx)
         if (l != null) {
-            l.elements.filter { it.visible || editMode }.forEach { el ->
+            l.elements.filter { it.type != ElementType.SENSITIVITY && (it.visible || editMode) }.forEach { el ->
                 val wPx = (el.w * short * settings.overlayScale).toInt().coerceAtLeast(dp(28))
                 val hPx = (el.h * short * settings.overlayScale).toInt().coerceAtLeast(dp(28))
                 val (cx, cy) = app.executor.pixels(NormPoint(el.controlX, el.controlY))
                 // every saved button is a real control now (finger on the control -> touch on the target)
-                val lp = params(wPx, hPx, (cx - wPx / 2f).toInt(), (cy - hPx / 2f).toInt(), true).apply { alpha = min(el.opacity.coerceIn(0.2f, 0.8f), settings.overlayOpacity.coerceIn(0.2f, 0.8f)) }
+                val lp = params(wPx, hPx, (cx - wPx / 2f).toInt(), (cy - hPx / 2f).toInt(), true).apply { alpha = min(el.opacity.coerceIn(0f, 1f), 0.8f).coerceAtLeast(0.01f) }   // 0 = invisible but still works
                 val v = ControlView(this, el, this).also { it.editMode = editMode }
                 try { wm.addView(v, lp); controlViews[v] = lp } catch (e: Exception) { toast("Could not show control: ${e.message}") }
             }
@@ -381,7 +398,7 @@ class OverlayService : Service(), ControlCallbacks {
 
     private fun setEdit(on: Boolean) {
         editMode = on
-        if (!on) loaded?.let { app.runtime.load(it) } // pick up moved controls
+        if (!on) loadRuntime() // pick up moved controls
         if (on) toast("Drag controls to move them; tap Edit layout again to save") else toast("Layout saved")
         rebuild()
     }
@@ -543,7 +560,7 @@ class OverlayService : Service(), ControlCallbacks {
                 val (id, err) = com.dhiva404.textra.ui.createProfileChecked(app, label, pkg, starter = false)
                 if (id == null) { toast(err ?: "Could not create a profile"); return@launch }
                 loaded = loadProfile(id)
-                app.runtime.load(loaded)
+                loadRuntime()
                 userWantsMapping = loaded != null
             }
             val l = loaded ?: return@launch
@@ -567,7 +584,7 @@ class OverlayService : Service(), ControlCallbacks {
     private fun closeKeymapEditor() {
         keymapEditor?.let { runCatching { wm.removeView(it) } }; keymapEditor = null
         keymapOpen = false
-        loaded?.let { app.runtime.load(it) }
+        loadRuntime()
         rebuild()
     }
 

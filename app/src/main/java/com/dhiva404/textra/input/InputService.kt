@@ -111,8 +111,9 @@ class InputService : IInputService.Stub() {
         return try {
             // Some ROMs (HyperOS/MIUI) drop events that are not bound to a display.
             runCatching { MotionEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType).invoke(ev, 0) }
-            // mode 0 = INJECT_INPUT_EVENT_MODE_ASYNC
-            val r = fn.invoke(m, ev, 0)
+            // MOVE = async (never blocks the stick); DOWN / UP wait until the dispatcher took the event (mode 1), so a fast
+            // repeat-tap cannot build up a huge backlog that freezes the joystick and the other buttons.
+            val r = fn.invoke(m, ev, if (action == MotionEvent.ACTION_MOVE) 0 else 1)
             val ok = (r as? Boolean) ?: true
             error = if (ok) "" else "InputDispatcher rejected the event (action=$action, pointers=$n, ids=${ids.joinToString()})"
             ok
