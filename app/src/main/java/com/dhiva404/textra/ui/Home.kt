@@ -46,38 +46,13 @@ fun HomeScreen(go: (String) -> Unit) {
     var installed by remember { mutableStateOf<List<GameApp>>(emptyList()) }
     var on by remember { mutableStateOf(false) }
     var openGame by remember { mutableStateOf<GameApp?>(null) }
+    var recharge by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { installed = withContext(Dispatchers.IO) { GamesVM.queryGames(ctx.applicationContext as Application, true) } }
     LaunchedEffect(Unit) { while (true) { on = app.engine.anyAvailable(); delay(1000) } }
     val library = installed.filter { meta[it.pkg]?.favorite == true }
 
     ScreenScaffold("TEXTRA", banner = true) {
-        // Connection status
-        GlassCard(Modifier.clickable { go("activation") }) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.size(38.dp).clip(CircleShape).background(if (on) Color(0xFF2EBD5B) else Color(0xFFB3463F)), contentAlignment = Alignment.Center) {
-                    Icon(if (on) Icons.Default.Check else Icons.Default.Add, null, tint = Color.Black)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(if (on) "Connected" else "Not activated", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    if (!on) Text("Tap to activate (takes a minute)", color = TextMuted, fontSize = 13.sp)
-                }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = TextMuted)
-            }
-        }
-        // Plan
-        GlassCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Plan", color = TextMuted, fontSize = 16.sp)
-                    Text(if (ent.isPro) "PRO" else "Free", fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                }
-                if (!ent.isPro) Surface(shape = RoundedCornerShape(50), color = DeepGreen, modifier = Modifier.clickable { go("premium") }) {
-                    Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Add, null, tint = Mint); Text("Upgrade", color = Mint, fontSize = 16.sp)
-                    }
-                }
-            }
-        }
+        CreditCard { recharge = true }
         // Library
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("GAME LIBRARY", Modifier.weight(1f), color = TextMuted, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -106,4 +81,5 @@ fun HomeScreen(go: (String) -> Unit) {
         Spacer(Modifier.height(24.dp))
     }
     openGame?.let { g -> StartGameSheet(g, go) { openGame = null } }
+    if (recharge) RechargeDialog { recharge = false }
 }

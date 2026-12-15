@@ -28,6 +28,10 @@ android {
 
         // Play Billing product IDs (configure in gradle.properties / env / GitHub Secrets).
         buildConfigField("String", "PRO_MONTHLY_ID", "\"${prop("TEXTRA_PRO_MONTHLY_ID", "textra_pro_monthly")}\"")
+        // Premium tiers: Starter (1 month sub), Plus (3 month sub), Elite (one-time permanent in-app product).
+        buildConfigField("String", "STARTER_ID", "\"${prop("TEXTRA_STARTER_ID", "textra_starter")}\"")
+        buildConfigField("String", "PLUS_ID", "\"${prop("TEXTRA_PLUS_ID", "textra_plus")}\"")
+        buildConfigField("String", "ELITE_ID", "\"${prop("TEXTRA_ELITE_ID", "textra_elite")}\"")
         buildConfigField("String", "PRO_YEARLY_ID", "\"${prop("TEXTRA_PRO_YEARLY_ID", "textra_pro_yearly")}\"")
         // Optional Play Console licensing public key (base64) enabling local signature verification.
         buildConfigField("String", "BILLING_PUBLIC_KEY", "\"${prop("TEXTRA_BILLING_PUBLIC_KEY")}\"")

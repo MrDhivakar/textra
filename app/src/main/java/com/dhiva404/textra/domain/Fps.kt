@@ -22,6 +22,40 @@ object FpsParser {
             ?: lines.firstOrNull()
     }
 
+    /** All plausible layers of [pkg], best first (the first one is not always the one that has frame data). */
+    fun candidateLayers(list: String, pkg: String): List<String> {
+        if (!isValidPackage(pkg)) return emptyList()
+        val lines = list.lineSequence().map { it.trim() }
+            .filter { it.contains(pkg) && !it.startsWith("Background for") && !it.startsWith("Bounds for") && !it.startsWith("ActivityRecord") }
+            .toList()
+        return (lines.filter { it.contains("SurfaceView") && it.contains("BLAST") } + lines.filter { it.contains("SurfaceView") } +
+            lines.filter { it.contains("BLAST") } + lines).distinct().take(5)
+    }
+
+    /** Number of real frame rows in a latency table. */
+    fun usableRows(latencyOutput: String): Int = latencyOutput.lineSequence().drop(1).count { l ->
+        val p = l.trim().split(Regex("\\s+")); p.size >= 3 && (p[1].toLongOrNull() ?: 0L).let { it > 0 && it != PENDING }
+    }
+
+    /**
+     * `dumpsys gfxinfo <pkg> framestats` -> a latency-table-shaped text (one "t t t" row per finished frame) so [fps] can read it.
+     * Works for apps that draw with the normal view system; engines drawing to their own surface use the SurfaceFlinger path.
+     */
+    fun gfxinfoAsLatency(dump: String): String {
+        val lines = dump.lineSequence().toList()
+        val start = lines.indexOfFirst { it.trim() == "---PROFILEDATA---" }
+        if (start < 0) return ""
+        val header = lines.getOrNull(start + 1)?.split(",")?.map { it.trim() } ?: return ""
+        val col = header.indexOf("FrameCompleted").takeIf { it >= 0 } ?: return ""
+        val sb = StringBuilder("16666666\n")
+        for (l in lines.drop(start + 2)) {
+            if (l.trim() == "---PROFILEDATA---") break
+            val v = l.split(",").getOrNull(col)?.trim()?.toLongOrNull() ?: continue
+            if (v > 0) sb.append(v).append(' ').append(v).append(' ').append(v).append('\n')
+        }
+        return sb.toString()
+    }
+
     /**
      * `dumpsys SurfaceFlinger --latency <layer>`: line 1 = refresh period (ns), then rows of
      * "desiredPresent actualPresent frameReady" in ns on the monotonic clock. Returns frames per second over the last

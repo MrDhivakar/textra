@@ -31,7 +31,7 @@ enum class ElementType(val label: String, val help: String = "") {
 
 /** One extra target of a multi-target / sequence element. Delay is relative to the start (multi) or after the previous step (sequence). */
 /** How one target of a multi-target button is tapped. */
-enum class TapMode(val label: String) { TAP("Tap"), REPEAT("Repeat Tap"), DOUBLE("Double Tap") }
+enum class TapMode(val label: String) { TAP("Tap"), REPEAT("Repeat Tap"), DOUBLE("Double Tap"), RELEASE("Release Tap") }
 
 /**
  * One extra target of a multi-target / sequence element. Delay is relative to the start (multi) or after the previous step (sequence).
@@ -42,9 +42,11 @@ data class Target(
     val repeat: Boolean = false, val intervalMs: Long = 100,
     /** Repeat tap only: how many taps. 0 = endless. */
     val maxCount: Int = 0,
+    /** Release Tap: this target is tapped when the control is let go instead of when it is pressed. */
+    val onRelease: Boolean = false,
 ) {
-    val mode: TapMode get() = if (doubleTap) TapMode.DOUBLE else if (repeat) TapMode.REPEAT else TapMode.TAP
-    fun withMode(m: TapMode) = copy(doubleTap = m == TapMode.DOUBLE, repeat = m == TapMode.REPEAT)
+    val mode: TapMode get() = if (onRelease) TapMode.RELEASE else if (doubleTap) TapMode.DOUBLE else if (repeat) TapMode.REPEAT else TapMode.TAP
+    fun withMode(m: TapMode) = copy(doubleTap = m == TapMode.DOUBLE, repeat = m == TapMode.REPEAT, onRelease = m == TapMode.RELEASE)
 }
 
 /** Geometry is normalized (0..1). w/h are fractions of the shorter screen side. */
@@ -125,10 +127,7 @@ fun MappingElement.toAction(): MappingAction? {
         ElementType.HOLD -> MappingAction.Hold(p, holdMs.takeIf { it > 0 })
         ElementType.SWIPE -> MappingAction.Swipe(p, NormPoint(endX, endY), swipeMs)
         ElementType.KEYBOARD_BINDING, ElementType.MOUSE_BINDING -> MappingAction.Hold(p, null)
-        ElementType.MULTI_TARGET -> MappingAction.MultiTarget(
-            (listOf(Target(p, holdMs = tapDurationMs, doubleTap = mainMode == TapMode.DOUBLE, repeat = mainMode == TapMode.REPEAT, intervalMs = repeatIntervalMs, maxCount = repeatCount)) +
-                targets.ifEmpty { listOf(Target(NormPoint(endX, endY), holdMs = tapDurationMs)) }).flatMap { it.expand() }
-        )
+        ElementType.MULTI_TARGET -> MappingAction.MultiTarget(allTargets().filter { !it.onRelease }.flatMap { it.expand() })
         ElementType.SEQUENCE -> {
             val all = listOf(Target(p)) + targets
             MappingAction.Sequence(all.map { t ->
@@ -143,10 +142,23 @@ fun MappingElement.toAction(): MappingAction? {
 }
 
 /** A double-tap target becomes two timed taps on the same pointer position. */
+/** Target 1 (the element's own position, with its own mode) followed by the extra targets. */
+fun MappingElement.allTargets(): List<Target> =
+    listOf(Target(NormPoint(x, y), holdMs = tapDurationMs, doubleTap = mainMode == TapMode.DOUBLE, repeat = mainMode == TapMode.REPEAT,
+        intervalMs = repeatIntervalMs, maxCount = repeatCount, onRelease = mainMode == TapMode.RELEASE)) +
+        targets.ifEmpty { listOf(Target(NormPoint(endX, endY), holdMs = tapDurationMs)) }
+
+/** Multi-target: the targets with "Release Tap", tapped together when the control is released. */
+fun MappingElement.releaseAction(): MappingAction? {
+    if (type != ElementType.MULTI_TARGET) return null
+    val t = allTargets().filter { it.onRelease }.flatMap { it.expand() }
+    return if (t.isEmpty()) null else MappingAction.MultiTarget(t)
+}
+
 /** True when releasing the control must stop a repeating tap (endless repeat that is not in toggle mode). */
 fun MappingElement.stopsOnRelease(): Boolean = !repeatToggle && when (type) {
     ElementType.REPEAT_TAP -> repeatCount == 0
-    ElementType.MULTI_TARGET -> (mainMode == TapMode.REPEAT && repeatCount == 0) || targets.any { it.repeat && it.maxCount == 0 }
+    ElementType.MULTI_TARGET -> (mainMode == TapMode.REPEAT && repeatCount == 0) || targets.any { it.repeat && it.maxCount == 0 && !it.onRelease }
     else -> false
 }
 

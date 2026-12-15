@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.IBinder
 import android.os.SystemClock
 import android.view.MotionEvent
+import com.dhiva404.textra.domain.InjectionPacing
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -199,7 +200,7 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         val xs = FloatArray(entries.size) { entries[it].value.x }
         val ys = FloatArray(entries.size) { entries[it].value.y }
         try {
-            if (s.injectTouch(action, ids, xs, ys, downTime, SystemClock.uptimeMillis())) InjectionResult.Success
+            if (s.injectTouch(if (InjectionPacing.competitive) action or InjectionPacing.ASYNC_FLAG else action, ids, xs, ys, downTime, SystemClock.uptimeMillis())) InjectionResult.Success
             else InjectionResult.Failed(s.lastError().ifBlank { "Injection rejected by the system (check Developer options > \"USB debugging (Security settings)\" on Xiaomi/HyperOS)" }.also { lastError = it })
         } catch (t: Throwable) {
             lastError = "Shizuku service error: ${t.javaClass.simpleName}: ${t.message}"

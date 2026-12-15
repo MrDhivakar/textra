@@ -97,3 +97,27 @@ class SensitivityMergeTest {
         assertEquals(JoySens(), placed[0].joy)                     // and nothing is saved into the stick itself
     }
 }
+
+class ReleaseTapAndPlansTest {
+    @Test fun releaseTargetsAreSplitFromThePressAction() {
+        val e = MappingElement(type = ElementType.MULTI_TARGET, x = 0.2f, y = 0.2f,
+            targets = listOf(Target(NormPoint(0.6f, 0.5f)).withMode(TapMode.RELEASE), Target(NormPoint(0.7f, 0.5f))))
+        val press = (e.toAction() as MappingAction.MultiTarget).targets
+        assertEquals(2, press.size)                              // Target 1 and Target 3
+        val rel = (e.releaseAction() as MappingAction.MultiTarget).targets
+        assertEquals(1, rel.size); assertEquals(0.6f, rel[0].p.x, 0f)
+        assertEquals(TapMode.RELEASE, e.targets[0].mode)
+    }
+
+    @Test fun planLimitsFollowTheTiers() {
+        val free = Entitlement(); val starter = Entitlement(Plan.STARTER); val plus = Entitlement(Plan.PLUS); val elite = Entitlement(Plan.ELITE)
+        assertEquals(50L, Limits.tapIntervalRange(free).first); assertEquals(5L, Limits.tapDurationRange(free).first)
+        assertEquals(2L, Limits.tapIntervalRange(starter).first); assertEquals(1L, Limits.tapDurationRange(starter).first)
+        assertEquals(1L, Limits.tapIntervalRange(plus).first); assertEquals(0L, Limits.tapIntervalRange(elite).first)
+        assertEquals(1.4f, Limits.sensMax(free), 0f); assertEquals(2f, Limits.sensMax(starter), 0f)
+        assertEquals(3.5f, Limits.sensMax(plus), 0f); assertEquals(5f, Limits.sensMax(elite), 0f)
+        assertFalse(Limits.macroRecord(starter)); assertTrue(Limits.macroRecord(plus)); assertFalse(Limits.opacityFeature(free))
+        assertEquals(Plan.ELITE, EntitlementPolicy.best(listOf(Plan.STARTER, Plan.PLUS, Plan.ELITE)))
+        assertEquals(Plan.PLUS, Entitlement(Plan.PRO_MONTHLY).tier)          // old subscribers keep the Plus limits
+    }
+}

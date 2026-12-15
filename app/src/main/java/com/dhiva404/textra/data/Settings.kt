@@ -32,6 +32,9 @@ data class AppSettings(
     val lastInterstitialAt: Long = 0,
     val cachedPlan: Plan = Plan.FREE,
     val cachedVerifiedAt: Long = 0,
+    val credits: Int = Credits.START,
+    val playMode: PlayMode = PlayMode.BALANCE,
+    val userId: String = "",
 )
 
 class SettingsRepository(private val ctx: Context) {
@@ -56,6 +59,9 @@ class SettingsRepository(private val ctx: Context) {
         val lastInterstitial = longPreferencesKey("last_interstitial")
         val cachedPlan = stringPreferencesKey("cached_plan")
         val cachedAt = longPreferencesKey("cached_verified_at")
+        val credits = intPreferencesKey("credits")
+        val playMode = stringPreferencesKey("play_mode")
+        val userId = stringPreferencesKey("user_id")
     }
 
     val flow: Flow<AppSettings> = ctx.store.data.map { p ->
@@ -80,6 +86,9 @@ class SettingsRepository(private val ctx: Context) {
             lastInterstitialAt = p[K.lastInterstitial] ?: 0,
             cachedPlan = runCatching { Plan.valueOf(p[K.cachedPlan] ?: "FREE") }.getOrDefault(Plan.FREE),
             cachedVerifiedAt = p[K.cachedAt] ?: 0,
+            credits = (p[K.credits] ?: Credits.START).coerceIn(0, Credits.MAX),
+            playMode = PlayMode.parse(p[K.playMode]),
+            userId = p[K.userId] ?: "",
         )
     }
 
@@ -104,5 +113,30 @@ class SettingsRepository(private val ctx: Context) {
     suspend fun setCrosshairPresets(l: List<CrosshairPreset>) = set(K.crosshairPresets, CrosshairPresets.encode(l))
     suspend fun setDebugPro(v: Boolean) = set(K.debugPro, v)
     suspend fun setLastInterstitial(t: Long) = set(K.lastInterstitial, t)
+    suspend fun setPlayMode(m: PlayMode) = set(K.playMode, m.name)
+
+    /** Adds credits (never above the maximum). Returns the new balance. */
+    suspend fun addCredits(n: Int): Int {
+        var out = 0
+        ctx.store.edit { val c = ((it[K.credits] ?: Credits.START) + n).coerceIn(0, Credits.MAX); it[K.credits] = c; out = c }
+        return out
+    }
+
+    /** Takes [n] credits when the balance covers it. */
+    suspend fun spendCredits(n: Int): Boolean {
+        var ok = false
+        ctx.store.edit { val c = it[K.credits] ?: Credits.START; if (c >= n) { it[K.credits] = c - n; ok = true } }
+        return ok
+    }
+
+    /** Short stable id shown in the header (random, created once). */
+    suspend fun ensureUserId(): String {
+        var id = ""
+        ctx.store.edit { p ->
+            id = p[K.userId] ?: ("dh" + java.util.UUID.randomUUID().toString().replace("-", "").take(6)).also { p[K.userId] = it }
+        }
+        return id
+    }
+
     suspend fun setEntitlementCache(plan: Plan, at: Long) { ctx.store.edit { it[K.cachedPlan] = plan.name; it[K.cachedAt] = at } }
 }

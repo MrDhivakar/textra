@@ -197,8 +197,8 @@ class GameBarView(ctx: Context, private val cb: GameBarCallbacks, private val la
         icons.forEach { (id, v) -> v.on = cb.isOn(id); v.invalidate() }
     }
 
-    fun setStats(ramPct: Int?, fps: Int?, cpuPct: Int?) {
-        gauge.ram = ramPct; gauge.fps = fps; gauge.cpu = cpuPct; gauge.invalidate()
+    fun setStats(ramPct: Int?, fps: Int?, cpuPct: Int?, fpsNote: String? = null) {
+        gauge.ram = ramPct; gauge.fps = fps; gauge.cpu = cpuPct; gauge.note = fpsNote; gauge.invalidate()
     }
 
     companion object {
@@ -263,6 +263,8 @@ private class GaugeView(ctx: Context, private val d: Float) : View(ctx) {
     var ram: Int? = null
     var fps: Int? = null
     var cpu: Int? = null
+    /** Why there is no FPS number (shown in small text under the gauge). */
+    var note: String? = null
     private val seg = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val box = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * d; color = 0x7721F0A8 }
     private val boxFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0xFF121B1C.toInt() }
@@ -302,6 +304,11 @@ private class GaugeView(ctx: Context, private val d: Float) : View(ctx) {
         big.textSize = 30f * d
         c.drawText(fps?.toString() ?: "--", cx, cy + 6f * d, big)
         c.drawText("FPS", cx, cy + 24f * d, small)
+        if (fps == null) note?.let {
+            small.textSize = 8.5f * d
+            c.drawText(if (it.length > 34) it.take(33) + "…" else it, cx, cy + 40f * d, small)
+            small.textSize = 11f * d
+        }
         big.textSize = 19f * d
         c.drawText(cpu?.let { "$it%" } ?: "--", cx + dx, cy + 2f * d, big)
         c.drawText("CPU", cx + dx, cy + 20f * d, small)

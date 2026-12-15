@@ -93,7 +93,11 @@ class MappingRuntime(
             ElementType.REPEAT_TAP -> if (el.stopsOnRelease()) executor.cancel("el:$uid")
             ElementType.HOLD -> if (el.holdMs <= 0) executor.cancel("el:$uid")
             // a multi-target button with a repeating target keeps tapping until the control is released
-            ElementType.MULTI_TARGET -> if (el.stopsOnRelease()) executor.cancel("el:$uid")
+            ElementType.MULTI_TARGET -> {
+                if (el.stopsOnRelease()) executor.cancel("el:$uid")
+                // "Release Tap" targets fire now, when the control is let go
+                el.releaseAction()?.let { executor.trigger("el:$uid:rel", it) }
+            }
             ElementType.RELEASE -> if (_running.value) executor.trigger("el:$uid", MappingAction.Tap(NormPoint(el.x, el.y), el.tapDurationMs))
             else -> {}
         }

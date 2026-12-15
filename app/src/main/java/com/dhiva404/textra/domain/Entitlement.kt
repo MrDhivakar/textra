@@ -1,6 +1,16 @@
 package com.dhiva404.textra.domain
 
-enum class Plan { FREE, PRO_MONTHLY, PRO_YEARLY }
+/**
+ * FREE, STARTER (1 month), PLUS (3 months) and ELITE (permanent). PRO_MONTHLY / PRO_YEARLY are the old subscriptions:
+ * existing buyers keep working and get the PLUS limits.
+ */
+enum class Plan { FREE, STARTER, PLUS, ELITE, PRO_MONTHLY, PRO_YEARLY }
+
+/** Which limits a plan uses (the old Pro plans count as PLUS). */
+val Plan.tier: Plan get() = when (this) { Plan.FREE -> Plan.FREE; Plan.STARTER -> Plan.STARTER; Plan.ELITE -> Plan.ELITE; else -> Plan.PLUS }
+
+/** Higher = better; used to pick the best of several active purchases. */
+val Plan.rank: Int get() = when (this) { Plan.FREE -> 0; Plan.STARTER -> 1; Plan.PRO_MONTHLY -> 2; Plan.PLUS -> 3; Plan.PRO_YEARLY -> 4; Plan.ELITE -> 5 }
 enum class EntitlementSource { NONE, PLAY_VERIFIED, PLAY_CACHED, DEBUG }
 
 data class Entitlement(
@@ -9,6 +19,7 @@ data class Entitlement(
     val verifiedAtMs: Long = 0,
 ) {
     val isPro: Boolean get() = plan != Plan.FREE
+    val tier: Plan get() = plan.tier
 }
 
 /** Outcome of asking Google Play for the user's subscriptions. */
@@ -35,12 +46,11 @@ object EntitlementPolicy {
                     Entitlement(cache.plan, EntitlementSource.PLAY_CACHED, cache.verifiedAtMs)
                 else Entitlement()
         }
-        return if (!base.isPro && debugAllowed && debugGranted) Entitlement(Plan.PRO_MONTHLY, EntitlementSource.DEBUG, nowMs) else base
+        return if (!base.isPro && debugAllowed && debugGranted) Entitlement(Plan.ELITE, EntitlementSource.DEBUG, nowMs) else base
     }
 
     /** Picks the best plan when several purchases are active (yearly outranks monthly). */
-    fun best(plans: Collection<Plan>): Plan =
-        if (Plan.PRO_YEARLY in plans) Plan.PRO_YEARLY else if (Plan.PRO_MONTHLY in plans) Plan.PRO_MONTHLY else Plan.FREE
+    fun best(plans: Collection<Plan>): Plan = plans.maxByOrNull { it.rank } ?: Plan.FREE
 }
 
 /** Feature limits. Free is deliberately usable; Pro lifts the caps. */
@@ -55,13 +65,23 @@ object Limits {
     fun liveHud(e: Entitlement) = e.isPro
     fun maxScripts(e: Entitlement) = if (e.isPro) 50 else 3
     fun showAds(e: Entitlement) = !e.isPro
-    /** Tap timing (ms). Free keeps a safe middle range; Pro unlocks the full 1-1000 ms range. */
-    fun tapDurationRange(e: Entitlement): LongRange = if (e.isPro) 0L..1000L else 0L..200L
-    fun tapIntervalRange(e: Entitlement): LongRange = if (e.isPro) 0L..1000L else 0L..500L
+    /**
+     * Tap timing (ms) per plan, as in the reference app: Free 5 ms duration / 50 ms interval and up, Starter 1 / 2, Plus 1 / 1,
+     * Elite goes down to 0 (= 0.1 ms). Sensitivity maximum: Free 1.4, Starter 2.0, Plus 3.5, Elite 5.0.
+     */
+    fun tapDurationRange(e: Entitlement): LongRange = when (e.tier) { Plan.FREE -> 5L..200L; Plan.ELITE -> 0L..1000L; else -> 1L..1000L }
+    fun tapIntervalRange(e: Entitlement): LongRange = when (e.tier) { Plan.FREE -> 50L..500L; Plan.STARTER -> 2L..1000L; Plan.PLUS -> 1L..1000L; else -> 0L..1000L }
     /** Joystick sensitivity X / Y. */
-    fun sensRange(e: Entitlement): ClosedFloatingPointRange<Float> = if (e.isPro) 0.1f..5f else 0.5f..1.5f
-    fun sensHint(e: Entitlement) = if (e.isPro) "" else "If you want a higher value, please upgrade to PRO ( min 0.10 - max 5.00 )"
+    fun sensMax(e: Entitlement): Float = when (e.tier) { Plan.FREE -> 1.4f; Plan.STARTER -> 2f; Plan.PLUS -> 3.5f; else -> 5f }
+    fun sensRange(e: Entitlement): ClosedFloatingPointRange<Float> = 0.5f..sensMax(e)
+    fun sensHint(e: Entitlement) = if (e.tier == Plan.ELITE) "" else "If you want a higher value, please upgrade to Premium ( min 0.50 - max 5.00 )"
     fun tapDelayRange(e: Entitlement): LongRange = if (e.isPro) 0L..5000L else 0L..500L
-    fun timingHint(e: Entitlement) = if (e.isPro) "" else "If you want a higher value, please upgrade to PRO ( min 0ms - max 1000ms ). Free: duration 0-200 ms, interval 0-500 ms."
+    fun timingHint(e: Entitlement) = if (e.tier == Plan.ELITE) "" else "If you want a higher value, please upgrade to Premium ( min 0.1ms - max 1000ms )"
+    /** Opacity / "Visible" slider of mapping buttons. */
+    fun opacityFeature(e: Entitlement) = e.isPro
+    /** Export / import of key mappings. */
+    fun exportImport(e: Entitlement) = e.isPro
+    /** Macro (auto tap) recording. Starter does not include it. */
+    fun macroRecord(e: Entitlement) = e.tier == Plan.PLUS || e.tier == Plan.ELITE
     fun gameBarMonitoring(e: Entitlement) = true
 }

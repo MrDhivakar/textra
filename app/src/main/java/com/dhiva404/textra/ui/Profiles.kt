@@ -64,6 +64,12 @@ fun ProfileManagerScreen(onBack: () -> Unit, go: (String) -> Unit) {
     var renaming by remember { mutableStateOf<MappingProfile?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<MappingProfile?>(null) }
+    val gateCtx = androidx.compose.ui.platform.LocalContext.current
+    /** Export / import of key mappings is a Premium feature. True = blocked. */
+    fun gated(): Boolean {
+        if (com.dhiva404.textra.domain.Limits.exportImport(app.billing.entitlement.value)) return false
+        android.widget.Toast.makeText(gateCtx, "Key mapping export / import is part of Premium", android.widget.Toast.LENGTH_LONG).show(); return true
+    }
     var pasteImport by remember { mutableStateOf(false) }
     var pasteText by remember { mutableStateOf("") }
     var exportId by remember { mutableStateOf<Long?>(null) }
@@ -102,10 +108,10 @@ fun ProfileManagerScreen(onBack: () -> Unit, go: (String) -> Unit) {
             SectionTitle("Backup & restore")
             Muted("Backups are plain JSON files you control. Restoring adds profiles; it never overwrites existing ones.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { exportId = null; exportLauncher.launch("textra-backup.json") }) { Text("Backup all") }
+                Button(onClick = { if (!gated()) { exportId = null; exportLauncher.launch("textra-backup.json") } }) { Text("Backup all") }
                 OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Text("Restore / import file") }
             }
-            OutlinedButton(onClick = { pasteImport = true }) { Text("Import from pasted JSON") }
+            OutlinedButton(onClick = { if (!gated()) pasteImport = true }) { Text("Import from pasted JSON") }
         }
         msg?.let { Text(it, color = MaterialTheme.colorScheme.secondary) }
         val list = profiles
@@ -125,7 +131,7 @@ fun ProfileManagerScreen(onBack: () -> Unit, go: (String) -> Unit) {
                         } }) { Text("Copy") }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        TextButton(onClick = { exportId = p.id; exportLauncher.launch("${p.name.filter { it.isLetterOrDigit() || it == ' ' }.ifBlank { "profile" }}.json") }) { Text("Export file") }
+                        TextButton(onClick = { if (!gated()) { exportId = p.id; exportLauncher.launch("${p.name.filter { it.isLetterOrDigit() || it == ' ' }.ifBlank { "profile" }}.json") } }) { Text("Export file") }
                         TextButton(onClick = { scope.launch {
                             app.profiles.exportJson(p.id)?.let {
                                 (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("TEXTRA profile", it))

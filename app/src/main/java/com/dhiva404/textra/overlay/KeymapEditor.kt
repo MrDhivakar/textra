@@ -54,6 +54,8 @@ class KeymapEditorView(
     private var selKind = Kind.TRIGGER
     private var selIndex = 0
     private var panelOpen = false
+    /** What the elements looked like when the settings sheet was opened: CANCEL goes back to it. */
+    private var snapshot: List<MappingElement>? = null
     private var joyTab = 1                      // 0 = Left, 1 = All, 2 = Right
 
     private enum class Kind { TRIGGER, TARGET, EXTRA, STICK }
@@ -161,7 +163,7 @@ class KeymapEditorView(
         top.addView(icon("🗑", el != null) {
             els.removeAll { it.uid == el!!.uid }; selected = null; panelOpen = false; rebuildMarkers(); renderQuick(); renderPanel()
         }, LinearLayout.LayoutParams(dp(46), dp(42)).apply { leftMargin = dp(8) })
-        top.addView(icon("⚙", el != null) { panelOpen = !panelOpen; renderPanel() }, LinearLayout.LayoutParams(dp(46), dp(42)).apply { leftMargin = dp(8) })
+        top.addView(icon("⚙", el != null) { panelOpen = !panelOpen; if (panelOpen) snapshot = els.toList(); renderPanel() }, LinearLayout.LayoutParams(dp(46), dp(42)).apply { leftMargin = dp(8) })
         quickBody.addView(top)
 
         val bottom = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -205,12 +207,15 @@ class KeymapEditorView(
 
         // Visible: 0 = hidden in the game (the button still works), 100 = fully shown
         if (el != null && el.type != ElementType.SENSITIVITY) {
-            col.addView(label("Visible", 12f, 0xFF9AA8A9.toInt()))
+            val canOpacity = Limits.opacityFeature(pro)
+            col.addView(label(if (canOpacity) "Visible" else "Visible (Premium)", 12f, 0xFF9AA8A9.toInt()))
             val vis = SeekBar(context).apply {
                 max = 100
                 progressTintList = android.content.res.ColorStateList.valueOf(mint)
                 thumbTintList = android.content.res.ColorStateList.valueOf(mint)
                 progress = ((el.opacity / 0.8f) * 100f).roundToInt().coerceIn(0, 100)
+                isEnabled = canOpacity
+                alpha = if (canOpacity) 1f else 0.4f
             }
             val pct = label("${vis.progress}%", 12f, Color.WHITE)
             vis.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -426,7 +431,11 @@ class KeymapEditorView(
             })
         }
         val actions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(16), 0, 0) }
-        actions.addView(chip("EXIT", 0xFF1E5A48.toInt(), Color.WHITE) { panelOpen = false; renderPanel() },
+        actions.addView(chip("CANCEL", 0xFF1E5A48.toInt(), Color.WHITE) {
+            snapshot?.let { s -> els.clear(); els.addAll(s) }          // undo everything changed in this sheet
+            panelOpen = false; rebuildMarkers(); renderQuick(); renderPanel()
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(10) })
+        actions.addView(chip("SAVE", 0xFF1E5A48.toInt(), Color.WHITE) { snapshot = null; panelOpen = false; renderPanel() },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         panel.addView(actions)
     }

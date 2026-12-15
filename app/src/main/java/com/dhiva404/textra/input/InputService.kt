@@ -52,8 +52,19 @@ class InputService : IInputService.Stub() {
     override fun surfaceLatency(pkg: String): String {
         if (!com.dhiva404.textra.domain.FpsParser.isValidPackage(pkg)) { error = "Invalid package name"; return "" }
         return try {
-            val layer = com.dhiva404.textra.domain.FpsParser.pickLayer(run("dumpsys", "SurfaceFlinger", "--list"), pkg)
-            if (layer == null) { error = "No SurfaceFlinger layer found for $pkg"; "" } else run("dumpsys", "SurfaceFlinger", "--latency", layer)
+            val P = com.dhiva404.textra.domain.FpsParser
+            val layers = P.candidateLayers(run("dumpsys", "SurfaceFlinger", "--list"), pkg)
+            var best = ""
+            for (layer in layers) {                                  // the first layer often has no frames: try them all
+                val out = run("dumpsys", "SurfaceFlinger", "--latency", layer)
+                if (P.usableRows(out) >= 3) { best = out; break }
+            }
+            if (best.isEmpty()) {                                     // fallback: HWUI frame stats
+                val g = P.gfxinfoAsLatency(run("dumpsys", "gfxinfo", pkg, "framestats"))
+                if (P.usableRows(g) >= 3) best = g
+            }
+            if (best.isEmpty()) error = if (layers.isEmpty()) "No SurfaceFlinger layer found for $pkg" else "No frame data from ${layers.size} layer(s) of $pkg"
+            best
         } catch (t: Throwable) { error = "surfaceLatency failed: ${t.javaClass.simpleName}: ${t.message}"; "" }
     }
 
@@ -97,7 +108,9 @@ class InputService : IInputService.Stub() {
         return out
     }
 
-    override fun injectTouch(action: Int, ids: IntArray, xs: FloatArray, ys: FloatArray, downTime: Long, eventTime: Long): Boolean {
+    override fun injectTouch(rawAction: Int, ids: IntArray, xs: FloatArray, ys: FloatArray, downTime: Long, eventTime: Long): Boolean {
+        val competitive = rawAction and 0x10000 != 0         // Competitive mode: never wait for the dispatcher
+        val action = rawAction and 0xFFFF
         val m = manager; val fn = inject
         if (m == null || fn == null) return false
         val n = ids.size
@@ -113,7 +126,7 @@ class InputService : IInputService.Stub() {
             runCatching { MotionEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType).invoke(ev, 0) }
             // MOVE = async (never blocks the stick); DOWN / UP wait until the dispatcher took the event (mode 1), so a fast
             // repeat-tap cannot build up a huge backlog that freezes the joystick and the other buttons.
-            val r = fn.invoke(m, ev, if (action == MotionEvent.ACTION_MOVE) 0 else 1)
+            val r = fn.invoke(m, ev, if (competitive || action == MotionEvent.ACTION_MOVE) 0 else 1)
             val ok = (r as? Boolean) ?: true
             error = if (ok) "" else "InputDispatcher rejected the event (action=$action, pointers=$n, ids=${ids.joinToString()})"
             ok

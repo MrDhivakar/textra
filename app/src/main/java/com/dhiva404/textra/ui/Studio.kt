@@ -539,6 +539,7 @@ private fun MultiTargetEditor(e: MappingElement, vm: StudioVM, ent: Entitlement,
                     SliderRow("Hold (ms)", t.holdMs.toFloat(), 10f..3000f, 0) { v -> vm.update(e.id) { el -> el.copy(targets = el.targets.mapIndexed { j, o -> if (j == i) o.copy(holdMs = v.toLong()) else o }) } }
                     SwitchRow("Double tap", t.doubleTap) { v -> vm.update(e.id) { el -> el.copy(targets = el.targets.mapIndexed { j, o -> if (j == i) o.copy(doubleTap = v, repeat = if (v) false else o.repeat) else o }) } }
                     if (!seq) {
+                        SwitchRow("Release tap (when let go)", t.onRelease) { v -> vm.update(e.id) { el -> el.copy(targets = el.targets.mapIndexed { j, o -> if (j == i) o.copy(onRelease = v, repeat = if (v) false else o.repeat, doubleTap = if (v) false else o.doubleTap) else o }) } }
                         SwitchRow("Repeat tap (while pressed)", t.repeat) { v -> vm.update(e.id) { el -> el.copy(targets = el.targets.mapIndexed { j, o -> if (j == i) o.copy(repeat = v, doubleTap = if (v) false else o.doubleTap) else o }) } }
                         if (t.repeat) SliderRow("Repeat interval (ms, 0 = 0.1 ms)", t.intervalMs.toFloat().coerceIn(10f, 1000f), 10f..1000f, 0) { v -> vm.update(e.id) { el -> el.copy(targets = el.targets.mapIndexed { j, o -> if (j == i) o.copy(intervalMs = v.toLong()) else o }) } }
                     }

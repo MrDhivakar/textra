@@ -75,7 +75,7 @@ object ProfileJson {
 
     fun targetsToJson(list: List<Target>): JSONArray = JSONArray().also { a ->
         list.forEach { a.put(JSONObject().put("x", it.p.x.toDouble()).put("y", it.p.y.toDouble())
-            .put("delay", it.delayMs).put("hold", it.holdMs).put("dbl", it.doubleTap).put("rep", it.repeat).put("int", it.intervalMs).put("cnt", it.maxCount)) }
+            .put("delay", it.delayMs).put("hold", it.holdMs).put("dbl", it.doubleTap).put("rep", it.repeat).put("int", it.intervalMs).put("cnt", it.maxCount).put("rel", it.onRelease)) }
     }
 
     fun targetsFromJson(s: String?): List<Target> = try {
@@ -87,7 +87,7 @@ object ProfileJson {
         val x = o.getDouble("x").toFloat(); val y = o.getDouble("y").toFloat()
         if (x.isNaN() || y.isNaN() || x < 0f || x > 1f || y < 0f || y > 1f) throw ProfileFormatException("target $i out of range")
         Target(NormPoint(x, y), o.optLong("delay", 0).coerceIn(0, 60_000), o.optLong("hold", 50).coerceIn(0, 60_000), o.optBoolean("dbl", false),
-            o.optBoolean("rep", false), o.optLong("int", 100).coerceIn(0, 60_000), o.optInt("cnt", 0).coerceIn(0, 100_000))
+            o.optBoolean("rep", false), o.optLong("int", 100).coerceIn(0, 60_000), o.optInt("cnt", 0).coerceIn(0, 100_000), o.optBoolean("rel", false))
     }
 
     // ------------------------------------------------------------ import

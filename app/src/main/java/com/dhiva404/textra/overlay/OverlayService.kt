@@ -116,6 +116,7 @@ class OverlayService : Service(), ControlCallbacks {
 
     private suspend fun begin(profileId: Long) {
         settings = app.settings.current()
+        InjectionPacing.competitive = settings.playMode == PlayMode.COMPETITIVE
         loaded = if (profileId > 0) loadProfile(profileId) else null
         loadRuntime()
         userWantsMapping = loaded != null
@@ -128,6 +129,25 @@ class OverlayService : Service(), ControlCallbacks {
         scope.launch { ForegroundMonitor.foreground.collectLatest { pickProfileFor(it); applyGameState() } }
         scope.launch { monitor() }
         scope.launch { pointerWatchdog() }
+        scope.launch { creditLoop() }
+    }
+
+    /**
+     * Free plan: mapping in a game costs credits per minute (Balance 1, Competitive 5), charged at the start of each minute.
+     * Out of credits -> mapping switches off with a message; recharge in TEXTRA (wait 15 s or watch an ad). Premium never pays.
+     */
+    private suspend fun creditLoop() {
+        while (currentCoroutineContext().isActive) {
+            val ent = app.billing.entitlement.value
+            if (ent.isPro || !inGame || !userWantsMapping || keymapOpen) { delay(2000); continue }
+            if (app.settings.spendCredits(settings.playMode.costPerMinute)) delay(Credits.MINUTE_MS)
+            else {
+                userWantsMapping = false
+                applyGameState(); gameBar?.refresh()
+                toast("Credits finished. Open TEXTRA to recharge (wait 15 seconds or watch an ad)")
+                delay(2000)
+            }
+        }
     }
 
     /** Safety net: a pointer that stays down although nothing is pressed (a lost release) is lifted so controls never stay stuck. */
@@ -169,6 +189,7 @@ class OverlayService : Service(), ControlCallbacks {
         val prev = settings
         val layoutChanged = s.overlayScale != settings.overlayScale || s.overlayOpacity != settings.overlayOpacity || s.useSafeArea != settings.useSafeArea
         settings = s
+        InjectionPacing.competitive = s.playMode == PlayMode.COMPETITIVE
         val edgeChanged = s.gameBarEnabled != prev.gameBarEnabled || s.gameBarRight != prev.gameBarRight
         if (layoutChanged) rebuild() else updateCrosshair()
         if (edgeChanged) { edgeHandle?.let { runCatching { wm.removeView(it) } }; edgeHandle = null; edgeParams = null; updateEdgeHandle() }
@@ -252,7 +273,7 @@ class OverlayService : Service(), ControlCallbacks {
                 val hPx = (el.h * short * settings.overlayScale).toInt().coerceAtLeast(dp(28))
                 val (cx, cy) = app.executor.pixels(NormPoint(el.controlX, el.controlY))
                 // every saved button is a real control now (finger on the control -> touch on the target)
-                val lp = params(wPx, hPx, (cx - wPx / 2f).toInt(), (cy - hPx / 2f).toInt(), true).apply { alpha = min(el.opacity.coerceIn(0f, 1f), 0.8f).coerceAtLeast(0.01f) }   // 0 = invisible but still works
+                val lp = params(wPx, hPx, (cx - wPx / 2f).toInt(), (cy - hPx / 2f).toInt(), true).apply { alpha = min((if (Limits.opacityFeature(app.billing.entitlement.value)) el.opacity else 0.8f).coerceIn(0f, 1f), 0.8f).coerceAtLeast(0.01f) }   // 0 = invisible but still works
                 val v = ControlView(this, el, this).also { it.editMode = editMode }
                 try { wm.addView(v, lp); controlViews[v] = lp } catch (e: Exception) { toast("Could not show control: ${e.message}") }
             }
@@ -487,7 +508,8 @@ class OverlayService : Service(), ControlCallbacks {
             val (cpu, np) = GameBarView.cpuPercent(prev, line); prev = np
             val ram = snap?.takeIf { it.ramTotalMb > 0 }?.let { (100 - it.ramAvailMb * 100 / it.ramTotalMb).toInt() }
             val fps = (app.fps.reading.value as? FpsReading.Value)?.fps?.roundToInt()
-            view.setStats(ram, fps, cpu)
+            val note = (app.fps.reading.value as? FpsReading.Unavailable)?.reason
+            view.setStats(ram, fps, cpu, note)
             delay(1000)
         }
     }

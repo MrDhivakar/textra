@@ -106,7 +106,7 @@ fun BrandHeader() {
     LaunchedEffect(Unit) { while (true) { on = app.engine.anyAvailable(); kotlinx.coroutines.delay(1000) } }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         TextraLogo(44.dp)
-        Text("By Dhiva 404", Modifier.weight(1f), color = TextMuted, fontSize = 16.sp)
+        Text("By DHIVA", Modifier.weight(1f).clickable { }, color = TextMuted, fontSize = 16.sp)
         Surface(shape = RoundedCornerShape(50), color = if (on) Color(0xFF167050) else Color(0xFF3A2A2A)) {
             Text(if (on) "ACTIVE" else "NOT ACTIVE", Modifier.padding(horizontal = 18.dp, vertical = 8.dp), fontWeight = FontWeight.Bold, fontSize = 13.sp,
                 color = if (on) Color.White else Color(0xFFFFA8A8))

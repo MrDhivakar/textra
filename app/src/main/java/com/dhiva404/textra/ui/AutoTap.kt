@@ -88,7 +88,9 @@ fun AutoTapScreen(onBack: () -> Unit, go: (String) -> Unit) {
             if (full) ProLockedNote("Free plan: up to $limit scripts.") { go("premium") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = !full && !recording && !run.running, onClick = {
-                    if (!AutomationController.startRecording(ctx)) ctx.startActivity(OverlayController.permissionIntent(ctx))
+                    if (!com.dhiva404.textra.domain.Limits.macroRecord(ctx.app().billing.entitlement.value))
+                        android.widget.Toast.makeText(ctx, "Macro Record is part of Premium Plus and Elite", android.widget.Toast.LENGTH_LONG).show()
+                    else if (!AutomationController.startRecording(ctx)) ctx.startActivity(OverlayController.permissionIntent(ctx))
                 }) { Text(if (recording) "Recording…" else "Record") }
                 OutlinedButton(enabled = !full, onClick = {
                     val s = AutomationScript(name = "New script", steps = listOf(ScriptStep.Tap(NormPoint(0.5f, 0.5f))))

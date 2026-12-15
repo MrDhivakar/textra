@@ -41,7 +41,12 @@ class BillingManager(
     val message: StateFlow<String?> = _message
 
     private val details = HashMap<String, ProductDetails>()
-    private val productPlans = mapOf(BuildConfig.PRO_MONTHLY_ID to Plan.PRO_MONTHLY, BuildConfig.PRO_YEARLY_ID to Plan.PRO_YEARLY)
+    private val productPlans = mapOf(
+        BuildConfig.STARTER_ID to Plan.STARTER, BuildConfig.PLUS_ID to Plan.PLUS, BuildConfig.ELITE_ID to Plan.ELITE,
+        BuildConfig.PRO_MONTHLY_ID to Plan.PRO_MONTHLY, BuildConfig.PRO_YEARLY_ID to Plan.PRO_YEARLY,   // old Pro subscriptions keep working
+    )
+    /** Elite is a one-time (permanent) product, everything else is a subscription. */
+    private fun isOneTime(id: String) = id == BuildConfig.ELITE_ID
 
     private val client: BillingClient = BillingClient.newBuilder(ctx)
         .setListener { result, purchases ->
@@ -80,20 +85,31 @@ class BillingManager(
 
     private suspend fun loadDetails() {
         val ids = productPlans.keys.filter { it.isNotBlank() }
-        val params = QueryProductDetailsParams.newBuilder().setProductList(ids.map {
-            QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(BillingClient.ProductType.SUBS).build()
+        fun query(type: String, list: List<String>) = QueryProductDetailsParams.newBuilder().setProductList(list.map {
+            QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(type).build()
         }).build()
-        val res = client.queryProductDetails(params)
-        if (res.billingResult.responseCode != BillingClient.BillingResponseCode.OK) {
-            _ui.value = BillingUi.Unavailable("Could not load plans: ${res.billingResult.debugMessage}"); return
+        details.clear()
+        var failure: String? = null
+        val subIds = ids.filter { !isOneTime(it) }; val oneIds = ids.filter { isOneTime(it) }
+        if (subIds.isNotEmpty()) {
+            val res = client.queryProductDetails(query(BillingClient.ProductType.SUBS, subIds))
+            if (res.billingResult.responseCode == BillingClient.BillingResponseCode.OK) res.productDetailsList.orEmpty().forEach { details[it.productId] = it }
+            else failure = res.billingResult.debugMessage
         }
-        val list = res.productDetailsList.orEmpty()
-        details.clear(); list.forEach { details[it.productId] = it }
-        val offers = list.mapNotNull { d ->
+        if (oneIds.isNotEmpty()) {
+            val res = client.queryProductDetails(query(BillingClient.ProductType.INAPP, oneIds))
+            if (res.billingResult.responseCode == BillingClient.BillingResponseCode.OK) res.productDetailsList.orEmpty().forEach { details[it.productId] = it }
+            else failure = failure ?: res.billingResult.debugMessage
+        }
+        if (details.isEmpty() && failure != null) { _ui.value = BillingUi.Unavailable("Could not load plans: $failure"); return }
+        val offers = details.values.mapNotNull { d ->
             val plan = productPlans[d.productId] ?: return@mapNotNull null
+            if (plan == Plan.PRO_MONTHLY || plan == Plan.PRO_YEARLY) return@mapNotNull null          // legacy: not sold any more
+            val one = d.oneTimePurchaseOfferDetails
+            if (one != null) return@mapNotNull PlanOffer(plan, d.productId, d.name, one.formattedPrice, "")
             val phase = d.subscriptionOfferDetails?.firstOrNull()?.pricingPhases?.pricingPhaseList?.lastOrNull() ?: return@mapNotNull null
             PlanOffer(plan, d.productId, d.name, phase.formattedPrice, phase.billingPeriod)
-        }.sortedBy { it.plan.ordinal }
+        }.sortedByDescending { it.plan.rank }
         _ui.value = if (offers.isEmpty()) BillingUi.Unavailable("No subscription products are configured in Google Play yet") else BillingUi.Ready(offers)
     }
 
@@ -102,7 +118,8 @@ class BillingManager(
         if (!ensureConnected()) { publish(PlayState.Unavailable); return }
         val res = client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build())
         if (res.billingResult.responseCode != BillingClient.BillingResponseCode.OK) { publish(PlayState.Unavailable); return }
-        val plans = handle(res.purchasesList)
+        val one = client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build())
+        val plans = handle(res.purchasesList + if (one.billingResult.responseCode == BillingClient.BillingResponseCode.OK) one.purchasesList else emptyList())
         publish(if (plans.isEmpty()) PlayState.NoSubscription else PlayState.Verified(EntitlementPolicy.best(plans), System.currentTimeMillis()))
     }
 
@@ -155,8 +172,8 @@ class BillingManager(
     fun launchPurchase(activity: Activity, productId: String) {
         val d = details[productId]
         val offer = d?.subscriptionOfferDetails?.firstOrNull()
-        if (d == null || offer == null) { _message.value = "This plan is not available from Google Play right now"; return }
-        val pp = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d).setOfferToken(offer.offerToken).build()
+        if (d == null || (offer == null && d.oneTimePurchaseOfferDetails == null)) { _message.value = "This plan is not available from Google Play right now"; return }
+        val pp = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d).apply { if (offer != null) setOfferToken(offer.offerToken) }.build()
         val r = client.launchBillingFlow(activity, BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(pp)).build())
         if (r.responseCode != BillingClient.BillingResponseCode.OK) _message.value = "Could not start purchase: ${r.debugMessage}"
     }

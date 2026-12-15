@@ -89,11 +89,18 @@ fun StartGameSheet(game: GameApp, go: (String) -> Unit, onDismiss: () -> Unit) {
     var sel by remember { mutableLongStateOf(0L) }
     val chosen = profiles.firstOrNull { it.id == sel } ?: profiles.firstOrNull()
     var msg by remember { mutableStateOf<String?>(null) }
+    val ent by rememberEntitlement()
+    val saved by rememberSettings()
+    var mode by remember(saved.playMode) { mutableStateOf(saved.playMode) }
+    var recharge by remember { mutableStateOf(false) }
 
     fun start() {
         scope.launch {
             if (!OverlayController.canDraw(ctx)) { msg = "Overlay permission is off. Grant it first."; return@launch }
             if (!app.engine.anyAvailable()) { onDismiss(); go("activation"); return@launch }
+            // Free plan: playing costs credits every minute, so at least one minute of the chosen mode must be affordable
+            if (!ent.isPro && app.settings.current().credits < mode.costPerMinute) { recharge = true; return@launch }
+            app.settings.setPlayMode(mode)
             var pid = chosen?.id ?: 0L
             if (pid == 0L) {
                 val (id, err) = createProfileChecked(app, game.label, game.pkg)
@@ -115,7 +122,9 @@ fun StartGameSheet(game: GameApp, go: (String) -> Unit, onDismiss: () -> Unit) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Panel).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 game.icon?.let { Image(it, null, Modifier.size(72.dp).clip(RoundedCornerShape(18.dp))) }
                 Column(Modifier.weight(1f)) { Text(game.label, fontSize = 20.sp, fontWeight = FontWeight.Bold); Muted(game.pkg) }
+                Column(horizontalAlignment = Alignment.End) { Text("Mode Game", fontSize = 18.sp, fontWeight = FontWeight.Bold); Muted(mode.label) }
             }
+            PlayModeCards(mode, ent.isPro) { mode = it }
             Text("Layout", color = TextMuted, fontSize = 15.sp)
             if (profiles.isEmpty()) Muted("No layout yet. A starter layout is created when you start; you can edit it afterwards.")
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -134,6 +143,7 @@ fun StartGameSheet(game: GameApp, go: (String) -> Unit, onDismiss: () -> Unit) {
             SlideToStart("Slide to start") { start() }
         }
     }
+    if (recharge) RechargeDialog { recharge = false }
 }
 
 /** Drag the mint handle to the end to confirm (prevents accidental starts). */
