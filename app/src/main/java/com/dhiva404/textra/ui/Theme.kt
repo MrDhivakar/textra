@@ -236,7 +236,11 @@ fun TextraLogo(size: Dp = 48.dp) {
             }
             close()
         }
-        val brush = Brush.linearGradient(listOf(a, b), Offset(0f, 0f), Offset(s, s))
+        val brush = Brush.linearGradient(listOf(a, DeepGreen.copy(alpha = 1f).let { Color(0xFF0FB07A) }), Offset(0f, 0f), Offset(s, s))
+        // two outer ring segments = "touch ripple"
+        val ring = Stroke(width = s * 0.035f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawArc(a.copy(alpha = 0.55f), -40f, 80f, false, Offset(s * 0.02f, s * 0.02f), androidx.compose.ui.geometry.Size(s * 0.96f, s * 0.96f), style = ring)
+        drawArc(a.copy(alpha = 0.55f), 140f, 80f, false, Offset(s * 0.02f, s * 0.02f), androidx.compose.ui.geometry.Size(s * 0.96f, s * 0.96f), style = ring)
         drawPath(hex, brush, style = Stroke(width = s * 0.06f))
         val t = Path().apply {
             moveTo(s * .30f, s * .32f); lineTo(s * .70f, s * .32f); lineTo(s * .70f, s * .43f)

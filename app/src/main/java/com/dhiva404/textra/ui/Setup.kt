@@ -127,6 +127,7 @@ fun InputStatusScreen(onBack: () -> Unit, go: (String) -> Unit) {
     val last by app.executor.lastResult.collectAsState()
     var pending by remember { mutableStateOf(false) }
     ScreenScaffold("Input engine status", onBack, banner = true) {
+        Muted("Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}  |  Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
         key(tick) {
             val active = app.engine.active()
             GlassCard { SectionTitle("Active backend"); Text(if (active.isAvailable()) active.name else "None connected - activate TEXTRA first"); Muted("Touch input is injected through the Shizuku service as one real multi-pointer stream.") }

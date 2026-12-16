@@ -196,7 +196,7 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         // Read both from the same entry so the two can never get out of step (this was the NullPointerException).
         val entries = ptrs.entries.toList()
         if (entries.isEmpty()) return@withContext InjectionResult.Failed("No pointer is down")
-        val ids = IntArray(entries.size) { slots[entries[it].key] ?: it }
+        val ids = IntArray(entries.size) { slots[entries[it].key] ?: (INJECT_ID_BASE + it) }
         val xs = FloatArray(entries.size) { entries[it].value.x }
         val ys = FloatArray(entries.size) { entries[it].value.y }
         try {
@@ -214,7 +214,9 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         if (id in ptrs) return InjectionResult.Failed("Pointer $id already down")
         if (ptrs.size >= MAX_POINTERS) return InjectionResult.Unsupported("At most $MAX_POINTERS simultaneous pointers")
         if (ptrs.isEmpty()) { downTime = SystemClock.uptimeMillis(); slots.clear() }
-        val slot = (0 until MAX_POINTERS).firstOrNull { it !in slots.values } ?: return InjectionResult.Unsupported("No free pointer slot")
+        // Pointer ids 20..31 only: a real finger uses ids 0..9, and the game must never see the same id from two sources
+        // (that made it treat our tap and your own finger as one finger: the other finger stopped working until the tap ended).
+        val slot = (INJECT_ID_BASE until 32).firstOrNull { it !in slots.values } ?: return InjectionResult.Unsupported("No free pointer slot")
         slots[id] = slot
         ptrs[id] = Ptr(x, y)
         val action = if (ptrs.size == 1) MotionEvent.ACTION_DOWN
@@ -315,3 +317,5 @@ class AdbBackend(private val shizuku: ShizukuBackend) : InputBackend by shizuku 
             notes = "Activate TEXTRA first (Settings > Activation): Shizuku must be running via ADB.")
     }
 }
+
+private const val INJECT_ID_BASE = 20
