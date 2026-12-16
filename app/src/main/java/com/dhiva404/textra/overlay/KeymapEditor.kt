@@ -137,6 +137,12 @@ class KeymapEditorView(
         add("＋ Tap", ElementType.TAP); add("＋ Repeat", ElementType.REPEAT_TAP); add("＋ Double", ElementType.DOUBLE_TAP)
         add("＋ Hold", ElementType.HOLD); add("＋ Multi", ElementType.MULTI_TARGET); add("＋ Joystick", ElementType.JOYSTICK)
         add("＋ Sensitivity", ElementType.SENSITIVITY)
+        var armedAt = 0L
+        row.addView(chip("Clear all", 0xFF3A2A2A.toInt(), 0xFFFFA8A8.toInt()) {
+            val now = System.currentTimeMillis()
+            if (now - armedAt < 3000) { els.clear(); selected = null; panelOpen = false; armedAt = 0L; rebuildMarkers(); renderQuick(); renderPanel(); toast("All buttons removed. Tap ＋ Add to build your own layout.") }
+            else { armedAt = now; toast("Tap Clear all again to remove every button") }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
         return row
     }
 

@@ -29,7 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** Creates a profile unless the free-plan limit is reached. Returns null (and a reason) when blocked. */
-suspend fun createProfileChecked(app: com.dhiva404.textra.TextraApp, name: String, pkg: String?, starter: Boolean = true): Pair<Long?, String?> {
+suspend fun createProfileChecked(app: com.dhiva404.textra.TextraApp, name: String, pkg: String?, starter: Boolean = false): Pair<Long?, String?> {
     val ent = app.billing.entitlement.value
     if (app.profiles.count() >= com.dhiva404.textra.domain.Limits.maxProfiles(ent))
         return null to "Free plan allows ${com.dhiva404.textra.domain.Limits.maxProfiles(ent)} profiles. Upgrade to PRO for more."

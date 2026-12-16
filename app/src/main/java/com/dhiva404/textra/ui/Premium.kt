@@ -46,6 +46,7 @@ private fun bullets(plan: Plan): List<String> {
         add("Up to ${Limits.maxElements(e)} buttons per profile, ${Limits.maxProfiles(e)} profiles")
         add("Up to ${Limits.maxTargets(e)} targets per multi-target button")
         add("Up to ${Limits.maxScripts(e)} auto tap scripts")
+        add(if (Limits.cloneApps(e)) "Account space: clone up to ${Limits.maxClones(e)} apps (several accounts, no logout)" else "No account space (app cloning)")
         add(if (Limits.macroRecord(e)) "Macro Record feature" else "No Macro Record")
         add(if (Limits.advancedJoystick(e)) "Advanced joystick: smoothing, return to centre, max displacement" else "Basic joystick")
         add(if (Limits.liveHud(e)) "All crosshairs and the live RAM / FPS / CPU monitor" else "Basic crosshair")

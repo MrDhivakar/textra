@@ -40,6 +40,7 @@ object PipeMain {
                     "C" -> svc.cpuStat()
                     "R" -> svc.cleanRam()
                     "X" -> if (svc.forceStop(dec(p[1]))) "1" else "0"
+                    "K" -> svc.cloneOp(p[1], p[2].toInt(), dec(p[3]))
                     else -> throw IllegalArgumentException("unknown command ${p[0]}")
                 }
                 println("@@OK\t" + enc(out))
@@ -96,4 +97,5 @@ class PipeInputService(private val proc: Process) : IInputService {
     fun cpuStat(): String = call("C")
     fun cleanRam(): String = call("R")
     fun forceStop(pkg: String): Boolean = call("X\t${enc(pkg)}") == "1"
+    fun cloneOp(op: String, user: Int, arg: String): String = call("K\t$op\t$user\t${enc(arg)}")
 }

@@ -44,6 +44,7 @@ fun ToolsScreen(go: (String) -> Unit) {
     ScreenScaffold("Tools", banner = true) {
         listOf(
             Triple("Auto tap & scripts", "Record taps and swipes, pinch, repeat with stop rules", "autotap"),
+            Triple("Account space", "Clone apps: several accounts side by side, no logout (Premium)", "clones"),
             Triple("Floating overlay", "Floating buttons, joystick and quick actions over your game", "overlay"),
             Triple("Sensitivity Studio", "TEXTRA's own mapping sensitivity and presets", "sensitivity"),
             Triple("Keyboard mapping", "Bind physical keys to your controls", "keyboard"),

@@ -67,6 +67,7 @@ class GameBarView(ctx: Context, private val cb: GameBarCallbacks, private val la
 
     private val icons = HashMap<String, GlyphButton>()
     private lateinit var gauge: GaugeView
+    private val info = TextView(ctx).apply { setTextColor(0xFF9AA8A9.toInt()); setTextSize(TypedValue.COMPLEX_UNIT_PX, 26f * u); gravity = Gravity.CENTER; text = "" }
     private val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
 
     init {
@@ -97,6 +98,7 @@ class GameBarView(ctx: Context, private val cb: GameBarCallbacks, private val la
             true
         }
         card.addView(clock, LinearLayout.LayoutParams(p(420f), p(50f)))
+        card.addView(info, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = p(4f) })
 
         gauge = GaugeView(context, kg)
         val grids = LinearLayout(context).apply {
@@ -196,6 +198,8 @@ class GameBarView(ctx: Context, private val cb: GameBarCallbacks, private val la
     fun refresh() {
         icons.forEach { (id, v) -> v.on = cb.isOn(id); v.invalidate() }
     }
+
+    fun setInfo(text: String) { info.text = text }
 
     fun setStats(ramPct: Int?, fps: Int?, cpuPct: Int?, fpsNote: String? = null) {
         gauge.ram = ramPct; gauge.fps = fps; gauge.cpu = cpuPct; gauge.note = fpsNote; gauge.invalidate()

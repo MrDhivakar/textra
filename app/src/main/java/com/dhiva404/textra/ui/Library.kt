@@ -126,7 +126,7 @@ fun StartGameSheet(game: GameApp, go: (String) -> Unit, onDismiss: () -> Unit) {
             }
             PlayModeCards(mode, ent.isPro) { mode = it }
             Text("Layout", color = TextMuted, fontSize = 15.sp)
-            if (profiles.isEmpty()) Muted("No layout yet. A starter layout is created when you start; you can edit it afterwards.")
+            if (profiles.isEmpty()) Muted("No layout yet. An empty layout is created when you start: open the game bar (swipe from the edge) > Edit keymap and add your own buttons.")
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 profiles.forEach { p ->
                     FilterChip(selected = chosen?.id == p.id, onClick = { sel = p.id }, label = { Text(p.name) })

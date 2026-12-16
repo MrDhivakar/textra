@@ -130,6 +130,12 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         try { s.setSystemSetting(key, if (on) 1 else 0) } catch (_: Throwable) { false }
     }
 
+    /** Account space operations (see InputService.cloneOp). Returns output to error text. */
+    suspend fun cloneOp(op: String, user: Int, arg: String): Pair<String, String> = withContext(Dispatchers.IO) {
+        val s = slow() ?: return@withContext "" to "Shizuku is not connected. Open Activation first."
+        try { s.cloneOp(op, user, arg) to "" } catch (t: Throwable) { "" to "Shizuku service error: ${t.message}" }
+    }
+
     /** Aggregate CPU jiffies line of /proc/stat, "" when unknown. */
     suspend fun cpuStat(): String = withContext(Dispatchers.IO) {
         val s = slow() ?: return@withContext ""
@@ -221,7 +227,7 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         ptrs[id] = Ptr(x, y)
         val action = if (ptrs.size == 1) MotionEvent.ACTION_DOWN
         else MotionEvent.ACTION_POINTER_DOWN or (indexOf(id) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
-        val r = send(action)
+        val r = try { send(action) } catch (t: Throwable) { ptrs.remove(id); slots.remove(id); throw t }
         if (r !is InjectionResult.Success) { ptrs.remove(id); slots.remove(id) }
         return r
     }
@@ -236,29 +242,30 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         if (id !in ptrs) return InjectionResult.Failed("Pointer $id is not down")
         val action = if (ptrs.size == 1) MotionEvent.ACTION_UP
         else MotionEvent.ACTION_POINTER_UP or (indexOf(id) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
-        val r = send(action)
-        ptrs.remove(id); slots.remove(id)
-        return r
+        try { return send(action) } finally { ptrs.remove(id); slots.remove(id) }
     }
 
-    override suspend fun touchDown(pointerId: Int, x: Float, y: Float) = mutex.withLock { down(pointerId, x, y) }
+    override suspend fun touchDown(pointerId: Int, x: Float, y: Float) = withContext(NonCancellable) { mutex.withLock { down(pointerId, x, y) } }
     override suspend fun touchMove(pointerId: Int, x: Float, y: Float) = mutex.withLock { move(pointerId, x, y) }
-    override suspend fun touchUp(pointerId: Int) = mutex.withLock { up(pointerId) }
+    override suspend fun touchUp(pointerId: Int) = withContext(NonCancellable) { mutex.withLock { up(pointerId) } }
 
     override suspend fun tap(x: Float, y: Float, durationMs: Long): InjectionResult {
         val id = autoId.getAndIncrement()
-        val d = touchDown(id, x, y)
-        if (d !is InjectionResult.Success) return d
-        try { waitMs(durationMs) } finally { withContext(NonCancellable) { touchUp(id) } }
-        return InjectionResult.Success
+        // the whole life of the finger is inside try/finally: whatever cancels us, the finger is lifted
+        try {
+            val d = touchDown(id, x, y)
+            if (d !is InjectionResult.Success) return d
+            waitMs(durationMs)
+            return InjectionResult.Success
+        } finally { touchUp(id) }
     }
 
     override suspend fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long): InjectionResult {
         val id = autoId.getAndIncrement()
-        val d = touchDown(id, x1, y1)
-        if (d !is InjectionResult.Success) return d
         var result: InjectionResult = InjectionResult.Success
         try {
+            val d = touchDown(id, x1, y1)
+            if (d !is InjectionResult.Success) return d
             val steps = (durationMs / FRAME_MS).toInt().coerceIn(1, 120)
             for (i in 1..steps) {
                 delay(durationMs / steps)
@@ -266,7 +273,7 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
                 result = touchMove(id, x1 + (x2 - x1) * f, y1 + (y2 - y1) * f)
                 if (result !is InjectionResult.Success) break
             }
-        } finally { withContext(NonCancellable) { touchUp(id) } }
+        } finally { touchUp(id) }
         return result
     }
 

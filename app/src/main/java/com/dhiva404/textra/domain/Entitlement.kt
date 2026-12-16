@@ -81,6 +81,9 @@ object Limits {
     fun opacityFeature(e: Entitlement) = e.isPro
     /** Export / import of key mappings. */
     fun exportImport(e: Entitlement) = e.isPro
+    /** Account space: clone apps into Android's second space so several accounts run side by side. Premium only. */
+    fun cloneApps(e: Entitlement) = e.isPro
+    fun maxClones(e: Entitlement): Int = when (e.tier) { Plan.FREE -> 0; Plan.STARTER -> 2; Plan.PLUS -> 5; else -> 10 }
     /** Macro (auto tap) recording. Starter does not include it. */
     fun macroRecord(e: Entitlement) = e.tier == Plan.PLUS || e.tier == Plan.ELITE
     fun gameBarMonitoring(e: Entitlement) = true

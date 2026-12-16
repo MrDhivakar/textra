@@ -62,6 +62,7 @@ class SettingsRepository(private val ctx: Context) {
         val credits = intPreferencesKey("credits")
         val playMode = stringPreferencesKey("play_mode")
         val userId = stringPreferencesKey("user_id")
+        val clones = stringPreferencesKey("clones_json")
     }
 
     val flow: Flow<AppSettings> = ctx.store.data.map { p ->
@@ -114,6 +115,10 @@ class SettingsRepository(private val ctx: Context) {
     suspend fun setDebugPro(v: Boolean) = set(K.debugPro, v)
     suspend fun setLastInterstitial(t: Long) = set(K.lastInterstitial, t)
     suspend fun setPlayMode(m: PlayMode) = set(K.playMode, m.name)
+
+    /** The account-space library (cloned apps). */
+    val clones: Flow<List<CloneEntry>> get() = ctx.store.data.map { CloneJson.decode(it[K.clones]) }
+    suspend fun setClones(l: List<CloneEntry>) { ctx.store.edit { it[K.clones] = CloneJson.encode(l) } }
 
     /** Adds credits (never above the maximum). Returns the new balance. */
     suspend fun addCredits(n: Int): Int {

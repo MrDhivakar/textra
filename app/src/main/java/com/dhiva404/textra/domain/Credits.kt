@@ -3,7 +3,7 @@ package com.dhiva404.textra.domain
 /** Free plan: playing costs credits (per minute of mapping in a game). Premium plans play without credits. */
 object Credits {
     const val MAX = 100
-    const val START = 5
+    const val START = 30
     const val RECHARGE = 5
     const val WAIT_SECONDS = 15
     const val MINUTE_MS = 60_000L

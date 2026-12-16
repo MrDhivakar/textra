@@ -133,6 +133,7 @@ private fun AppNav() {
             composable("keyboard") { KeyboardScreen(up, ::go) }
             composable("mouse") { MouseScreen(up, ::go) }
             composable("autotap") { AutoTapScreen(up, ::go) }
+            composable("clones") { ClonesScreen(up, ::go) }
             composable("autotap/{id}", listOf(navArgument("id") { type = NavType.StringType })) { e ->
                 ScriptEditorScreen(e.arguments?.getString("id").orEmpty(), up)
             }

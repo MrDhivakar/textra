@@ -121,3 +121,30 @@ class ReleaseTapAndPlansTest {
         assertEquals(Plan.PLUS, Entitlement(Plan.PRO_MONTHLY).tier)          // old subscribers keep the Plus limits
     }
 }
+
+class AccountSpaceTest {
+    @Test fun parsesSpacesFromPmListUsers() {
+        val out = "Users:\n\tUserInfo{0:Owner:c13} running\n\tUserInfo{999:Dual apps:4010} running\n\tUserInfo{10:Work:30}\n"
+        val u = CloneParsers.users(out)
+        assertEquals(listOf(0, 999, 10), u.map { it.id })
+        assertEquals("Dual apps", u[1].name); assertTrue(u[1].running); assertFalse(u[2].running)
+    }
+
+    @Test fun readsLauncherComponentPackagesAndInstallResult() {
+        val r = "priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false\ncom.whatsapp/.Main\n"
+        assertEquals("com.whatsapp/.Main", CloneParsers.launcherComponent(r))
+        assertNull(CloneParsers.launcherComponent("No activity found"))
+        assertTrue(CloneParsers.installed("package:com.facebook.katana\n", "com.facebook.katana"))
+        assertFalse(CloneParsers.installed("package:com.facebook.katana.x\n", "com.facebook.katana"))
+        assertTrue(CloneParsers.installOk("Package com.whatsapp installed for user: 999"))
+        assertTrue(CloneParsers.launchFailed("Error: Activity class does not exist."))
+    }
+
+    @Test fun libraryRoundTripAndPlanLimits() {
+        val l = listOf(CloneEntry("a", "com.whatsapp", "WhatsApp", "me@mail.com", 999, 5L), CloneEntry("b", "com.facebook.katana", "Facebook", "Work", 999, 6L))
+        assertEquals(l, CloneJson.decode(CloneJson.encode(l)))
+        assertTrue(CloneJson.decode("not json").isEmpty())
+        assertFalse(Limits.cloneApps(Entitlement())); assertEquals(0, Limits.maxClones(Entitlement()))
+        assertEquals(2, Limits.maxClones(Entitlement(Plan.STARTER))); assertEquals(5, Limits.maxClones(Entitlement(Plan.PLUS))); assertEquals(10, Limits.maxClones(Entitlement(Plan.ELITE)))
+    }
+}

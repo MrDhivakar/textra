@@ -97,14 +97,45 @@ class InputService : IInputService.Stub() {
         catch (t: Throwable) { error = "setSystemSetting failed: ${t.javaClass.simpleName}: ${t.message}"; false }
     }
 
-    private fun run(vararg cmd: String): String {
+    /**
+     * Account space (second space / dual apps / work profile). Only these fixed commands run, as argv entries (no shell),
+     * with a validated user id and package name: pm list users, pm list packages, pm install-existing, pm uninstall --user,
+     * cmd package resolve-activity, am start-user, am start --user. Nothing is ever installed from outside the phone:
+     * install-existing only enables an app that is already installed for the main user.
+     */
+    fun cloneOp(op: String, user: Int, arg: String): String {
+        if (user < 0 || user > 100_000) { error = "Bad user id"; return "ERROR bad user" }
+        val u = user.toString()
+        fun needPkg(): Boolean = com.dhiva404.textra.domain.FpsParser.isValidPackage(arg)
+        return try {
+            when (op) {
+                "users" -> run(10, "pm", "list", "users")
+                "has" -> if (needPkg()) run(10, "pm", "list", "packages", "--user", u, arg) else "ERROR bad package"
+                "install" -> if (needPkg()) run(40, "pm", "install-existing", "--user", u, arg) else "ERROR bad package"
+                "remove" -> if (needPkg()) run(40, "pm", "uninstall", "--user", u, arg) else "ERROR bad package"
+                "launch" -> {
+                    if (!needPkg()) return "ERROR bad package"
+                    run(15, "am", "start-user", u)                      // the space must be running; harmless when it already is
+                    val r = run(15, "cmd", "package", "resolve-activity", "--brief", "--user", u, "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", arg)
+                    val comp = com.dhiva404.textra.domain.CloneParsers.launcherComponent(r) ?: return "ERROR no launcher activity found: ${r.trim().take(200)}"
+                    run(20, "am", "start", "--user", u, "-n", comp)
+                }
+                else -> "ERROR unknown operation"
+            }
+        } catch (t: Throwable) { error = "cloneOp failed: ${t.javaClass.simpleName}: ${t.message}"; "ERROR ${t.message}" }
+    }
+
+    private fun run(vararg cmd: String): String = run(3, *cmd)
+
+
+    private fun run(timeoutSec: Int, vararg cmd: String): String {
         val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
         val out = p.inputStream.bufferedReader().use { r ->
             val sb = StringBuilder(); val buf = CharArray(8192)
             while (sb.length < 512_000) { val n = r.read(buf); if (n < 0) break; sb.append(buf, 0, n) }
             sb.toString()
         }
-        if (!p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) p.destroyForcibly()
+        if (!p.waitFor(timeoutSec.toLong(), java.util.concurrent.TimeUnit.SECONDS)) p.destroyForcibly()
         return out
     }
 

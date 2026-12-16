@@ -52,8 +52,7 @@ class ControlView(ctx: Context, val el: MappingElement, private val cb: ControlC
                 c.drawCircle(w / 2 + knobX, h / 2 + knobY, r * 0.38f, fill)
             }
             else -> {
-                rect.set(stroke.strokeWidth, stroke.strokeWidth, w - stroke.strokeWidth, h - stroke.strokeWidth)
-                c.drawRoundRect(rect, 28f, 28f, fill); c.drawRoundRect(rect, 28f, 28f, stroke)
+                c.drawCircle(w / 2, h / 2, r, fill); c.drawCircle(w / 2, h / 2, r, stroke)
             }
         }
         text.textSize = min(w, h) * 0.26f

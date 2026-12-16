@@ -140,7 +140,11 @@ class OverlayService : Service(), ControlCallbacks {
         while (currentCoroutineContext().isActive) {
             val ent = app.billing.entitlement.value
             if (ent.isPro || !inGame || !userWantsMapping || keymapOpen) { delay(2000); continue }
-            if (app.settings.spendCredits(settings.playMode.costPerMinute)) delay(Credits.MINUTE_MS)
+            if (app.settings.spendCredits(settings.playMode.costPerMinute)) {
+                val left = app.settings.current().credits
+                if (left <= 2) toast(if (left == 0) "Last minute of credits. Recharge in TEXTRA to keep playing" else "Only $left credit(s) left. Recharge in TEXTRA")
+                delay(Credits.MINUTE_MS)
+            }
             else {
                 userWantsMapping = false
                 applyGameState(); gameBar?.refresh()
@@ -156,7 +160,7 @@ class OverlayService : Service(), ControlCallbacks {
         while (currentCoroutineContext().isActive) {
             delay(1000)
             if (app.runtime.isIdle() && !app.executor.anyJobActive() && app.executor.activePointers() > 0) stuck++ else stuck = 0
-            if (stuck >= 6) { stuck = 0; app.executor.cancelAll() }
+            if (stuck >= 4) { stuck = 0; app.executor.cancelAll() }
         }
     }
 
@@ -269,8 +273,10 @@ class OverlayService : Service(), ControlCallbacks {
         val short = min(screen.widthPx, screen.heightPx)
         if (l != null) {
             l.elements.filter { it.type != ElementType.SENSITIVITY && (it.visible || editMode) }.forEach { el ->
-                val wPx = (el.w * short * settings.overlayScale).toInt().coerceAtLeast(dp(28))
-                val hPx = (el.h * short * settings.overlayScale).toInt().coerceAtLeast(dp(28))
+                // every button is a circle: one diameter (the smaller side of what was saved)
+                val dia = (min(el.w, el.h) * short * settings.overlayScale).toInt().coerceAtLeast(dp(28))
+                val wPx = dia
+                val hPx = dia
                 val (cx, cy) = app.executor.pixels(NormPoint(el.controlX, el.controlY))
                 // every saved button is a real control now (finger on the control -> touch on the target)
                 val lp = params(wPx, hPx, (cx - wPx / 2f).toInt(), (cy - hPx / 2f).toInt(), true).apply { alpha = min((if (Limits.opacityFeature(app.billing.entitlement.value)) el.opacity else 0.8f).coerceIn(0f, 1f), 0.8f).coerceAtLeast(0.01f) }   // 0 = invisible but still works
@@ -510,6 +516,7 @@ class OverlayService : Service(), ControlCallbacks {
             val fps = (app.fps.reading.value as? FpsReading.Value)?.fps?.roundToInt()
             val note = (app.fps.reading.value as? FpsReading.Unavailable)?.reason
             view.setStats(ram, fps, cpu, note)
+            view.setInfo(if (app.billing.entitlement.value.isPro) "Premium - unlimited" else "${app.settings.current().credits} credits  |  ${settings.playMode.label}")
             delay(1000)
         }
     }
