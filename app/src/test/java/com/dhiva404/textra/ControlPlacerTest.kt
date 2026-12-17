@@ -1,5 +1,6 @@
 package com.dhiva404.textra
 
+import com.dhiva404.textra.data.AppSettings
 import com.dhiva404.textra.domain.*
 import kotlin.math.hypot
 import org.junit.Assert.*

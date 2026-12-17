@@ -61,7 +61,7 @@ fun ActivationScreen(onBack: () -> Unit) {
     }
     // Authorized but the input service is not up yet: try ONCE per state change (no retry spam).
     LaunchedEffect(state) {
-        if (state == ShizukuState.READY && !app.engine.shizuku.isAvailable()) {
+        if (state == ShizukuState.READY && !app.engine.shizuku.isAvailable() && !app.settings.current().activationOff) {
             msg = if (app.engine.shizuku.connect()) "Connected" else "Connect failed: ${app.engine.shizuku.lastError}"
         }
     }
@@ -95,11 +95,11 @@ fun ActivationScreen(onBack: () -> Unit) {
                     ShizukuState.NOT_INSTALLED -> open(ctx, Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")))
                     ShizukuState.NOT_RUNNING -> ctx.packageManager.getLaunchIntentForPackage(ShizukuHelper.PACKAGE)?.let { open(ctx, it) }
                     ShizukuState.NO_PERMISSION -> ShizukuHelper.requestPermission()
-                    ShizukuState.READY -> scope.launch { msg = if (app.engine.shizuku.connect()) "Connected" else "Connect failed: ${app.engine.shizuku.lastError}" }
+                    ShizukuState.READY -> scope.launch { app.settings.setActivationOff(false); msg = if (app.engine.shizuku.connect()) "Connected" else "Connect failed: ${app.engine.shizuku.lastError}" }
                 }
             }
             msg?.let { m -> Muted(m); if (m.startsWith("Connect failed")) OutlinedButton(onClick = { copy(ctx, "TEXTRA error", m) }) { Text("Copy error") } }
-            if (connected) OutlinedButton(onClick = { scope.launch { app.engine.shizuku.disconnect(); msg = "Disconnected" } }) { Text("Disconnect") }
+            if (connected) OutlinedButton(onClick = { scope.launch { app.settings.setActivationOff(true); app.engine.shizuku.disconnect(); msg = "Disconnected" } }) { Text("Disconnect") }
         }
         GlassCard {
             Text("Start via Wireless Debugging", fontSize = 22.sp(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)

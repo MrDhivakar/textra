@@ -59,9 +59,9 @@ class TextraApp : Application() {
         ForegroundMonitor.start(appScope) { engine.shizuku } // which app is in front (via the Shizuku service, no accessibility)
         runCatching {
             // Auto-connect the Shizuku input service once Shizuku is reachable and TEXTRA is authorized.
-            Shizuku.addBinderReceivedListenerSticky { appScope.launch { if (ShizukuHelper.hasPermission()) engine.shizuku.connect() } }
+            Shizuku.addBinderReceivedListenerSticky { appScope.launch { if (ShizukuHelper.hasPermission() && !settings.current().activationOff) engine.shizuku.connect() } }
             Shizuku.addRequestPermissionResultListener { _, result ->
-                if (result == android.content.pm.PackageManager.PERMISSION_GRANTED) appScope.launch { engine.shizuku.connect() }
+                if (result == android.content.pm.PackageManager.PERMISSION_GRANTED) appScope.launch { settings.setActivationOff(false); engine.shizuku.connect() }
             }
             Shizuku.addBinderDeadListener { runtime.stop() }
         }

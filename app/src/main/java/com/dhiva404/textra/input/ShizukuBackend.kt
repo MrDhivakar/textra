@@ -232,10 +232,17 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         return r
     }
 
-    private suspend fun move(id: Int, x: Float, y: Float): InjectionResult {
-        val p = ptrs[id] ?: return InjectionResult.Failed("Pointer $id is not down")
-        p.x = x; p.y = y
-        return send(MotionEvent.ACTION_MOVE)
+    /** Latest wanted position per pointer. Many queued moves collapse into ONE event that carries the newest positions. */
+    private val pendingMoves = java.util.concurrent.ConcurrentHashMap<Int, Pair<Float, Float>>()
+
+    private suspend fun flushMoves(id: Int): InjectionResult {
+        if (id !in ptrs) { pendingMoves.remove(id); return InjectionResult.Failed("Pointer $id is not down") }
+        var any = false
+        for (k in pendingMoves.keys.toList()) {
+            val v = pendingMoves.remove(k) ?: continue
+            ptrs[k]?.let { it.x = v.first; it.y = v.second; any = true }
+        }
+        return if (any) send(MotionEvent.ACTION_MOVE) else InjectionResult.Success   // nothing left: an earlier move already carried it
     }
 
     private suspend fun up(id: Int): InjectionResult {
@@ -246,7 +253,10 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
     }
 
     override suspend fun touchDown(pointerId: Int, x: Float, y: Float) = withContext(NonCancellable) { mutex.withLock { down(pointerId, x, y) } }
-    override suspend fun touchMove(pointerId: Int, x: Float, y: Float) = mutex.withLock { move(pointerId, x, y) }
+    override suspend fun touchMove(pointerId: Int, x: Float, y: Float): InjectionResult {
+        pendingMoves[pointerId] = x to y
+        return mutex.withLock { flushMoves(pointerId) }
+    }
     override suspend fun touchUp(pointerId: Int) = withContext(NonCancellable) { mutex.withLock { up(pointerId) } }
 
     override suspend fun tap(x: Float, y: Float, durationMs: Long): InjectionResult {
@@ -306,7 +316,7 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
     override suspend fun cancelAll() {
         mutex.withLock {
             if (ptrs.isNotEmpty()) send(MotionEvent.ACTION_CANCEL)
-            ptrs.clear(); slots.clear()
+            ptrs.clear(); slots.clear(); pendingMoves.clear()
         }
     }
 

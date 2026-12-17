@@ -61,18 +61,52 @@ class PipeInputService(private val proc: Process) : IInputService {
     @Volatile var dead = false; private set
     @Volatile private var localError = ""
 
+    /** Replies of posted (fire-and-forget) requests that have not been read yet. Only touched under [lock]. */
+    private var pending = 0
+
+    private fun readReply(): String {
+        var r = reader.readLine()
+        while (r != null && !r.startsWith("@@OK\t") && !r.startsWith("@@ERR\t")) r = reader.readLine()   // ignore stray output
+        if (r == null) { dead = true; localError = "input service closed"; throw IOException(localError) }
+        return r
+    }
+
+    private fun write(line: String) {
+        try { writer.write(line + "\n"); writer.flush() }
+        catch (e: IOException) { dead = true; localError = "input service closed: ${e.message}"; throw e }
+    }
+
+    /** Reads the replies of earlier posted requests so the reply stream stays in step with the requests. */
+    private fun drainPending() {
+        while (pending > 0) {
+            pending--
+            val r = readReply()
+            if (r.startsWith("@@ERR\t")) localError = dec(r.substring(6))
+        }
+    }
+
     /** One request / one reply. Throws when the process is gone or answered with an error. */
     fun call(line: String): String {
         synchronized(lock) {
             if (dead) throw IOException("input service stopped")
-            try {
-                writer.write(line + "\n"); writer.flush()
-            } catch (e: IOException) { dead = true; localError = "input service closed: ${e.message}"; throw e }
-            var r = reader.readLine()
-            while (r != null && !r.startsWith("@@OK\t") && !r.startsWith("@@ERR\t")) r = reader.readLine()   // ignore stray output
-            if (r == null) { dead = true; localError = "input service closed"; throw IOException(localError) }
+            drainPending()
+            write(line)
+            val r = readReply()
             if (r.startsWith("@@ERR\t")) { localError = dec(r.substring(6)); throw IOException(localError) }
             return dec(r.substring(5))
+        }
+    }
+
+    /**
+     * Sends a request without waiting for its reply (finger-move events). Waiting for every move made a held repeat-tap
+     * button, the joystick and the camera queue behind each other on this one pipe; now they only wait for the write.
+     */
+    fun post(line: String) {
+        synchronized(lock) {
+            if (dead) throw IOException("input service stopped")
+            if (pending >= 8) { pending--; val r = readReply(); if (r.startsWith("@@ERR\t")) localError = dec(r.substring(6)) }
+            write(line)
+            pending++
         }
     }
 
@@ -86,8 +120,11 @@ class PipeInputService(private val proc: Process) : IInputService {
         runCatching { proc.destroy() }
     }
 
-    override fun injectTouch(action: Int, ids: IntArray, xs: FloatArray, ys: FloatArray, downTime: Long, eventTime: Long): Boolean =
-        call("T\t$action\t${ids.joinToString(",")}\t${xs.joinToString(",")}\t${ys.joinToString(",")}\t$downTime\t$eventTime") == "1"
+    override fun injectTouch(action: Int, ids: IntArray, xs: FloatArray, ys: FloatArray, downTime: Long, eventTime: Long): Boolean {
+        val line = "T\t$action\t${ids.joinToString(",")}\t${xs.joinToString(",")}\t${ys.joinToString(",")}\t$downTime\t$eventTime"
+        if ((action and 0xFFFF) == 2) { post(line); return true }      // 2 = ACTION_MOVE: do not wait for the reply
+        return call(line) == "1"
+    }
 
     override fun lastError(): String = try { call("E").ifBlank { localError } } catch (_: Throwable) { localError }
     override fun surfaceLatency(pkg: String): String = call("S\t${enc(pkg)}")

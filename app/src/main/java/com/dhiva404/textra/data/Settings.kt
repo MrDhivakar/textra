@@ -36,6 +36,8 @@ data class AppSettings(
     val playMode: PlayMode = PlayMode.BALANCE,
     val userId: String = "",
     val buttonColor: Int = ButtonColors.MINT,
+    /** The user pressed Disconnect in Activation: TEXTRA must not reconnect by itself until they press Start again. */
+    val activationOff: Boolean = false,
 )
 
 class SettingsRepository(private val ctx: Context) {
@@ -65,6 +67,7 @@ class SettingsRepository(private val ctx: Context) {
         val userId = stringPreferencesKey("user_id")
         val clones = stringPreferencesKey("clones_json")
         val buttonColor = intPreferencesKey("button_color")
+        val activationOff = booleanPreferencesKey("activation_off")
     }
 
     val flow: Flow<AppSettings> = ctx.store.data.map { p ->
@@ -93,6 +96,7 @@ class SettingsRepository(private val ctx: Context) {
             playMode = PlayMode.parse(p[K.playMode]),
             userId = p[K.userId] ?: "",
             buttonColor = p[K.buttonColor] ?: ButtonColors.MINT,
+            activationOff = p[K.activationOff] ?: false,
         )
     }
 
@@ -119,6 +123,7 @@ class SettingsRepository(private val ctx: Context) {
     suspend fun setLastInterstitial(t: Long) = set(K.lastInterstitial, t)
     suspend fun setPlayMode(m: PlayMode) = set(K.playMode, m.name)
     suspend fun setButtonColor(c: Int) = set(K.buttonColor, c)
+    suspend fun setActivationOff(v: Boolean) = set(K.activationOff, v)
 
     /** The account-space library (cloned apps). */
     val clones: Flow<List<CloneEntry>> get() = ctx.store.data.map { CloneJson.decode(it[K.clones]) }
