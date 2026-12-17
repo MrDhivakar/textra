@@ -43,8 +43,6 @@ class ActionExecutor(
 
     fun activePointers(): Int = backend().activePointers()
 
-    suspend fun releaseIdleAnchor() = backend().releaseIdle(8000)
-
     fun cancelAll() {
         jobs.values.forEach { it.cancel() }
         jobs.clear()

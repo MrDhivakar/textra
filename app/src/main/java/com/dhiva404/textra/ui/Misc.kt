@@ -154,19 +154,6 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit) {
             }
         }
         GlassCard {
-            SectionTitle("Touch style (advanced)")
-            SwitchRow("Anchor mode", s.anchorMode) { v -> scope.launch { app.settings.setAnchorMode(v) } }
-            Muted("Try this if your own fingers (joystick, camera) stop working while a Repeat Tap button is running. TEXTRA then keeps one invisible finger resting in a screen corner and every tap is added on top of it, so the game never sees a full finger-down / finger-up for each tap.")
-            if (s.anchorMode) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Top left", "Top right", "Bottom left", "Bottom right").forEachIndexed { i, n ->
-                        FilterChip(selected = s.anchorCorner == i, onClick = { scope.launch { app.settings.setAnchorCorner(i) } }, label = { Text(n) })
-                    }
-                }
-                Muted("Pick the corner where your game has no button. It lifts by itself when you stop tapping for a few seconds.")
-            }
-        }
-        GlassCard {
             SectionTitle("Ads & privacy")
             Muted(if (ent.isPro) "No ads with PRO." else "Free plan shows a banner ad on some screens. Ads never appear while mapping is running.")
             if (privacyReq) OutlinedButton(onClick = { ctx.findActivity()?.let { app.ads.showPrivacyOptions(it) } }) { Text("Ad privacy choices") }

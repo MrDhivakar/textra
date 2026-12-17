@@ -154,6 +154,5 @@ class ButtonColorTest {
         assertEquals(ButtonColors.MINT, ButtonColors.all.first())
         assertEquals(ButtonColors.all.size, ButtonColors.all.toSet().size)
         assertEquals(ButtonColors.MINT, AppSettings().buttonColor)
-        assertFalse(AppSettings().anchorMode)
     }
 }

@@ -46,9 +46,6 @@ interface InputBackend {
 
     /** Pointers this backend currently holds down (0 when unknown). */
     fun activePointers(): Int = 0
-
-    /** Lifts the resting anchor finger when nothing was tapped for [idleMs]. */
-    suspend fun releaseIdle(idleMs: Long) {}
 }
 
 /** Honest placeholder: reports why a backend cannot be used and never pretends to inject. */

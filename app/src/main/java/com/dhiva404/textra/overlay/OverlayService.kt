@@ -117,7 +117,6 @@ class OverlayService : Service(), ControlCallbacks {
     private suspend fun begin(profileId: Long) {
         settings = app.settings.current()
         InjectionPacing.competitive = settings.playMode == PlayMode.COMPETITIVE
-        InjectionPacing.anchor = settings.anchorMode; InjectionPacing.anchorCorner = settings.anchorCorner
         loaded = if (profileId > 0) loadProfile(profileId) else null
         loadRuntime()
         userWantsMapping = loaded != null
@@ -160,7 +159,6 @@ class OverlayService : Service(), ControlCallbacks {
         var stuck = 0
         while (currentCoroutineContext().isActive) {
             delay(1000)
-            app.executor.releaseIdleAnchor()
             if (app.runtime.isIdle() && !app.executor.anyJobActive() && app.executor.activePointers() > 0) stuck++ else stuck = 0
             if (stuck >= 4) { stuck = 0; app.executor.cancelAll() }
         }
@@ -196,7 +194,6 @@ class OverlayService : Service(), ControlCallbacks {
         val layoutChanged = s.overlayScale != settings.overlayScale || s.overlayOpacity != settings.overlayOpacity || s.useSafeArea != settings.useSafeArea
         settings = s
         InjectionPacing.competitive = s.playMode == PlayMode.COMPETITIVE
-        InjectionPacing.anchor = s.anchorMode; InjectionPacing.anchorCorner = s.anchorCorner
         val edgeChanged = s.gameBarEnabled != prev.gameBarEnabled || s.gameBarRight != prev.gameBarRight
         if (layoutChanged) rebuild() else updateCrosshair()
         if (edgeChanged) { edgeHandle?.let { runCatching { wm.removeView(it) } }; edgeHandle = null; edgeParams = null; updateEdgeHandle() }
