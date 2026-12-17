@@ -41,6 +41,8 @@ class KeymapEditorView(
     private val onSave: (List<MappingElement>) -> Unit,
     private val onCancel: () -> Unit,
     private val toast: (String) -> Unit,
+    /** Colour of newly added buttons (Settings > Mapping button colour). */
+    private val defaultColor: Int = ButtonColors.MINT,
 ) : FrameLayout(ctx) {
 
     private val d = resources.displayMetrics.density
@@ -302,7 +304,7 @@ class KeymapEditorView(
         val n = els.size + 1
         val ty = 0.25f + 0.12f * (n % 5)
         val base = MappingElement(
-            type = type, label = n.toString(), colorArgb = mint, w = 0.11f, h = 0.11f,
+            type = type, label = n.toString(), colorArgb = defaultColor, w = 0.11f, h = 0.11f,
             x = 0.5f, y = 0.5f, ctrlX = 0.84f, ctrlY = ty,
             repeatIntervalMs = clampInt(100), tapDurationMs = clampDur(50), holdMs = if (type == ElementType.HOLD) 0L else 500L,
         )
@@ -341,7 +343,7 @@ class KeymapEditorView(
     }
 
     private fun addMarker(el: MappingElement, kind: Kind, index: Int, text: String, size: Int, sel: Boolean, nx: Float, ny: Float) {
-        val m = MarkerView(context, text, size, kind, sel, if (el.type == ElementType.SENSITIVITY) 0xFF6FA8FF.toInt() else null)
+        val m = MarkerView(context, text, size, kind, sel, when { el.type == ElementType.SENSITIVITY -> 0xFF6FA8FF.toInt(); kind == Kind.TRIGGER || kind == Kind.STICK -> el.colorArgb; else -> null })
         val (cx, cy) = px(nx, ny)
         layer.addView(m, FrameLayout.LayoutParams(size, size))
         m.x = cx - size / 2f; m.y = cy - size / 2f
@@ -398,6 +400,8 @@ class KeymapEditorView(
         val titleText = if (isStick(el)) "Sensitivity Settings$idx" else "Trigger Settings$idx"
         panel.addView(label(titleText, 20f, Color.WHITE, bold = true))
 
+        if (el.type != ElementType.SENSITIVITY) panel.addView(colorRow(el))
+
         val tapFamily = el.type in setOf(ElementType.TAP, ElementType.REPEAT_TAP, ElementType.DOUBLE_TAP, ElementType.RELEASE, ElementType.HOLD)
         if (tapFamily) panel.addView(tabs(el))
 
@@ -444,6 +448,22 @@ class KeymapEditorView(
         actions.addView(chip("SAVE", 0xFF1E5A48.toInt(), Color.WHITE) { snapshot = null; panelOpen = false; renderPanel() },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         panel.addView(actions)
+    }
+
+    /** Colour of this button's circle (in the game and in the editor). */
+    private fun colorRow(el: MappingElement): View {
+        val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(10), 0, dp(2)) }
+        col.addView(label("Button colour", 13f, 0xFF9AA8A9.toInt()))
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(4)) }
+        ButtonColors.all.forEach { c ->
+            val on = el.colorArgb == c
+            row.addView(View(context).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(c); setStroke(if (on) dp(3) else dp(1), if (on) Color.WHITE else 0x44FFFFFF) }
+                setOnClickListener { update(el.uid) { it.copy(colorArgb = c) }; rebuildMarkers(); renderPanel() }
+            }, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(10) })
+        }
+        col.addView(HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(row) })
+        return col
     }
 
     private fun label(t: String, size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
@@ -711,7 +731,7 @@ class KeymapEditorView(
 
         override fun onDraw(c: Canvas) {
             val r = size / 2f - stroke.strokeWidth
-            val base = when (kind) { Kind.TRIGGER -> mint; Kind.TARGET -> 0xFFFFC857.toInt(); Kind.EXTRA -> 0xFFFFC857.toInt(); Kind.STICK -> tint ?: mint }
+            val base = when (kind) { Kind.TRIGGER -> tint ?: mint; Kind.TARGET -> 0xFFFFC857.toInt(); Kind.EXTRA -> 0xFFFFC857.toInt(); Kind.STICK -> tint ?: mint }
             fill.color = base; fill.alpha = if (selectedFlag) 110 else 55
             stroke.color = if (selectedFlag) Color.WHITE else base
             c.drawCircle(size / 2f, size / 2f, r, fill); c.drawCircle(size / 2f, size / 2f, r, stroke)

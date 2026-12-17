@@ -3,7 +3,10 @@ package com.dhiva404.textra.ui
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -136,6 +139,32 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit) {
                 else scope.launch { app.settings.setDndInGame(v) }
             }
             Muted(if (app.tracker.dndAllowed()) "Notification-policy access granted. Your previous mode is restored when you leave the game." else "Turning this on opens Android's settings where you allow TEXTRA to change Do Not Disturb. Come back and switch it on again.")
+        }
+        GlassCard {
+            SectionTitle("Mapping button colour")
+            Muted("Colour of new mapping buttons. A single button's colour is set in its own settings: in the app (Studio) or in the game (game bar > Edit keymap > gear).")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                com.dhiva404.textra.domain.ButtonColors.all.forEach { c ->
+                    androidx.compose.material3.Surface(
+                        Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { scope.launch { app.settings.setButtonColor(c) } }
+                            .border(if (s.buttonColor == c) 3.dp else 1.dp, if (s.buttonColor == c) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0x44FFFFFF), androidx.compose.foundation.shape.CircleShape),
+                        color = androidx.compose.ui.graphics.Color(c),
+                    ) {}
+                }
+            }
+        }
+        GlassCard {
+            SectionTitle("Touch style (advanced)")
+            SwitchRow("Anchor mode", s.anchorMode) { v -> scope.launch { app.settings.setAnchorMode(v) } }
+            Muted("Try this if your own fingers (joystick, camera) stop working while a Repeat Tap button is running. TEXTRA then keeps one invisible finger resting in a screen corner and every tap is added on top of it, so the game never sees a full finger-down / finger-up for each tap.")
+            if (s.anchorMode) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Top left", "Top right", "Bottom left", "Bottom right").forEachIndexed { i, n ->
+                        FilterChip(selected = s.anchorCorner == i, onClick = { scope.launch { app.settings.setAnchorCorner(i) } }, label = { Text(n) })
+                    }
+                }
+                Muted("Pick the corner where your game has no button. It lifts by itself when you stop tapping for a few seconds.")
+            }
         }
         GlassCard {
             SectionTitle("Ads & privacy")

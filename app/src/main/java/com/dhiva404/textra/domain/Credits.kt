@@ -19,5 +19,8 @@ enum class PlayMode(val label: String, val costPerMinute: Int, val hint: String)
 /** Read by the Shizuku backend: when true, DOWN/UP are injected without waiting for the dispatcher. */
 object InjectionPacing {
     @Volatile var competitive = false
+    /** Anchor mode: one resting "finger" in a screen corner keeps a single injected gesture alive, so every tap is a POINTER_DOWN/UP and never a full DOWN/UP. */
+    @Volatile var anchor = false
+    @Volatile var anchorCorner = 0
     const val ASYNC_FLAG = 0x10000
 }

@@ -58,7 +58,7 @@ class GameBarView(ctx: Context, private val cb: GameBarCallbacks, private val la
 
     private val left = listOf(
         Item("keymap", "Edit keymap"), Item("settings", "General settings"), Item("monitor", "Monitoring Info"),
-        Item("crosshair", "Crosshair Assistant"), Item("sens", "Sensitivity Settings"), Item("mapping", "Mapping ON / OFF"),
+        Item("crosshair", "Crosshair (hold: design)"), Item("sens", "Sensitivity Settings"), Item("mapping", "Mapping ON / OFF"),
     )
     private val right = listOf(
         Item("rotation", "Orientation Lock"), Item("coords", "Show Coordinates"), Item("touches", "Show Touches"),
@@ -139,6 +139,7 @@ class GameBarView(ctx: Context, private val cb: GameBarCallbacks, private val la
             text = it.label; setTextColor(Color.WHITE); setTextSize(TypedValue.COMPLEX_UNIT_PX, 28f * u); gravity = Gravity.CENTER; maxLines = 2
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = p(6f) })
         col.setOnClickListener { _ -> cb.onItem(it.id); refresh() }
+        if (it.id == "crosshair") col.setOnLongClickListener { _ -> cb.onItem("crosshair_design"); true }
         col.setOnTouchListener { v, e ->
             when (e.actionMasked) { MotionEvent.ACTION_DOWN -> v.alpha = 0.6f; MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.alpha = 1f }
             false

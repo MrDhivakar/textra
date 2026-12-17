@@ -117,6 +117,7 @@ class OverlayService : Service(), ControlCallbacks {
     private suspend fun begin(profileId: Long) {
         settings = app.settings.current()
         InjectionPacing.competitive = settings.playMode == PlayMode.COMPETITIVE
+        InjectionPacing.anchor = settings.anchorMode; InjectionPacing.anchorCorner = settings.anchorCorner
         loaded = if (profileId > 0) loadProfile(profileId) else null
         loadRuntime()
         userWantsMapping = loaded != null
@@ -159,6 +160,7 @@ class OverlayService : Service(), ControlCallbacks {
         var stuck = 0
         while (currentCoroutineContext().isActive) {
             delay(1000)
+            app.executor.releaseIdleAnchor()
             if (app.runtime.isIdle() && !app.executor.anyJobActive() && app.executor.activePointers() > 0) stuck++ else stuck = 0
             if (stuck >= 4) { stuck = 0; app.executor.cancelAll() }
         }
@@ -194,6 +196,7 @@ class OverlayService : Service(), ControlCallbacks {
         val layoutChanged = s.overlayScale != settings.overlayScale || s.overlayOpacity != settings.overlayOpacity || s.useSafeArea != settings.useSafeArea
         settings = s
         InjectionPacing.competitive = s.playMode == PlayMode.COMPETITIVE
+        InjectionPacing.anchor = s.anchorMode; InjectionPacing.anchorCorner = s.anchorCorner
         val edgeChanged = s.gameBarEnabled != prev.gameBarEnabled || s.gameBarRight != prev.gameBarRight
         if (layoutChanged) rebuild() else updateCrosshair()
         if (edgeChanged) { edgeHandle?.let { runCatching { wm.removeView(it) } }; edgeHandle = null; edgeParams = null; updateEdgeHandle() }
@@ -279,8 +282,13 @@ class OverlayService : Service(), ControlCallbacks {
                 val hPx = dia
                 val (cx, cy) = app.executor.pixels(NormPoint(el.controlX, el.controlY))
                 // every saved button is a real control now (finger on the control -> touch on the target)
-                val lp = params(wPx, hPx, (cx - wPx / 2f).toInt(), (cy - hPx / 2f).toInt(), true).apply { alpha = min((if (Limits.opacityFeature(app.billing.entitlement.value)) el.opacity else 0.8f).coerceIn(0f, 1f), 0.8f).coerceAtLeast(0.01f) }   // 0 = invisible but still works
-                val v = ControlView(this, el, this).also { it.editMode = editMode }
+                val lp = params(wPx, hPx, (cx - wPx / 2f).toInt(), (cy - hPx / 2f).toInt(), true).apply { alpha = 0.8f }   // the window itself never gets more transparent: a see-through window can stop taking touches
+                val v = ControlView(this, el, this).also {
+                    it.editMode = editMode
+                    // "Visible": only what is DRAWN fades (0 = invisible), the touch area always stays fully active
+                    val vis = if (Limits.opacityFeature(app.billing.entitlement.value)) (el.opacity / 0.8f).coerceIn(0f, 1f) else 1f
+                    it.alpha = if (editMode) 1f else vis
+                }
                 try { wm.addView(v, lp); controlViews[v] = lp } catch (e: Exception) { toast("Could not show control: ${e.message}") }
             }
         }
@@ -540,6 +548,7 @@ class OverlayService : Service(), ControlCallbacks {
                 else toast("Live monitoring overlay is a PRO feature")
             }
             "crosshair" -> scope.launch { app.settings.setCrosshair(settings.crosshair.copy(visible = !settings.crosshair.visible)) }
+            "crosshair_design" -> { hideGameBar(); openCrosshairPicker() }
             "mapping" -> { userWantsMapping = !userWantsMapping; applyGameState() }
             "rotation" -> toggleRotationLock()
             "coords" -> toggleDevOverlay("pointer_location")
@@ -551,6 +560,19 @@ class OverlayService : Service(), ControlCallbacks {
             "return" -> { hideGameBar(); openMain() }
             "off" -> { hideGameBar(); stopSelf() }
         }
+    }
+
+    private var crosshairPicker: CrosshairPickerView? = null
+
+    /** Hold "Crosshair" in the game bar: pick the aim design (shape, colour, size) while playing. */
+    private fun openCrosshairPicker() {
+        if (crosshairPicker != null) return
+        val view = CrosshairPickerView(this, settings.crosshair, Limits.allCrosshairs(app.billing.entitlement.value),
+            onChange = { c -> scope.launch { app.settings.setCrosshair(c) } },
+            onClose = { crosshairPicker?.let { runCatching { wm.removeView(it) } }; crosshairPicker = null },
+            toast = { toast(it) })
+        val lp = params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, 0, 0, true).apply { alpha = 1f }
+        try { wm.addView(view, lp); crosshairPicker = view } catch (e: Exception) { toast("Could not open the crosshair picker: ${e.message}") }
     }
 
     private fun toggleDevOverlay(key: String) {
@@ -595,7 +617,7 @@ class OverlayService : Service(), ControlCallbacks {
             val l = loaded ?: return@launch
             keymapOpen = true; applyGameState()
             val view = KeymapEditorView(this@OverlayService, app, l.elements, app.billing.entitlement.value,
-                onSave = { saveKeymap(it) }, onCancel = { closeKeymapEditor() }, toast = { toast(it) })
+                onSave = { saveKeymap(it) }, onCancel = { closeKeymapEditor() }, toast = { toast(it) }, defaultColor = settings.buttonColor)
             val lp = params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, 0, 0, true).apply { alpha = 1f }
             try { wm.addView(view, lp); keymapEditor = view }
             catch (e: Exception) { keymapOpen = false; applyGameState(); toast("Could not open the keymap editor: ${e.message}") }
@@ -653,6 +675,7 @@ class OverlayService : Service(), ControlCallbacks {
         dock?.let { runCatching { wm.removeView(it) } }; dock = null
         hud?.let { runCatching { wm.removeView(it) } }; hud = null
         crosshair?.let { runCatching { wm.removeView(it) } }; crosshair = null
+        crosshairPicker?.let { runCatching { wm.removeView(it) } }; crosshairPicker = null
         hideGameBar()
         keymapEditor?.let { runCatching { wm.removeView(it) } }; keymapEditor = null
         edgeHandle?.let { runCatching { wm.removeView(it) } }; edgeHandle = null

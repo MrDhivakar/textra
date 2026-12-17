@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
+import android.os.Build
 import android.os.SystemClock
 import android.view.MotionEvent
 import com.dhiva404.textra.domain.InjectionPacing
@@ -219,10 +220,22 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
     private suspend fun down(id: Int, x: Float, y: Float): InjectionResult {
         if (id in ptrs) return InjectionResult.Failed("Pointer $id already down")
         if (ptrs.size >= MAX_POINTERS) return InjectionResult.Unsupported("At most $MAX_POINTERS simultaneous pointers")
+        // Anchor mode: one resting finger (id 31) in a corner keeps ONE injected gesture alive for the whole session. Every tap
+        // is then a POINTER_DOWN / POINTER_UP on top of it, never a full ACTION_DOWN / ACTION_UP. Games that treat a plain
+        // DOWN/UP as "all fingers changed" (and so dropped your own joystick / camera finger) no longer see one per tap.
+        if (InjectionPacing.anchor && ANCHOR_KEY !in ptrs) {
+            val (ax, ay) = anchorPoint()
+            if (ptrs.isEmpty()) { downTime = SystemClock.uptimeMillis(); slots.clear() }
+            slots[ANCHOR_KEY] = ANCHOR_SLOT; ptrs[ANCHOR_KEY] = Ptr(ax, ay)
+            val a0 = if (ptrs.size == 1) MotionEvent.ACTION_DOWN else MotionEvent.ACTION_POINTER_DOWN or (indexOf(ANCHOR_KEY) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+            val ar = try { send(a0) } catch (t: Throwable) { ptrs.remove(ANCHOR_KEY); slots.remove(ANCHOR_KEY); throw t }
+            if (ar !is InjectionResult.Success) { ptrs.remove(ANCHOR_KEY); slots.remove(ANCHOR_KEY); return ar }
+        }
+        lastUserActivity = SystemClock.uptimeMillis()
         if (ptrs.isEmpty()) { downTime = SystemClock.uptimeMillis(); slots.clear() }
         // Pointer ids 20..31 only: a real finger uses ids 0..9, and the game must never see the same id from two sources
         // (that made it treat our tap and your own finger as one finger: the other finger stopped working until the tap ended).
-        val slot = (INJECT_ID_BASE until 32).firstOrNull { it !in slots.values } ?: return InjectionResult.Unsupported("No free pointer slot")
+        val slot = (INJECT_ID_BASE until ANCHOR_SLOT).firstOrNull { it !in slots.values } ?: return InjectionResult.Unsupported("No free pointer slot")
         slots[id] = slot
         ptrs[id] = Ptr(x, y)
         val action = if (ptrs.size == 1) MotionEvent.ACTION_DOWN
@@ -242,7 +255,7 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         if (id !in ptrs) return InjectionResult.Failed("Pointer $id is not down")
         val action = if (ptrs.size == 1) MotionEvent.ACTION_UP
         else MotionEvent.ACTION_POINTER_UP or (indexOf(id) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
-        try { return send(action) } finally { ptrs.remove(id); slots.remove(id) }
+        try { return send(action) } finally { ptrs.remove(id); slots.remove(id); lastUserActivity = SystemClock.uptimeMillis() }
     }
 
     override suspend fun touchDown(pointerId: Int, x: Float, y: Float) = withContext(NonCancellable) { mutex.withLock { down(pointerId, x, y) } }
@@ -301,7 +314,24 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         }
     }
 
-    override fun activePointers(): Int = ptrs.size
+    override fun activePointers(): Int = ptrs.size - if (ANCHOR_KEY in ptrs) 1 else 0
+
+    @Volatile private var lastUserActivity = 0L
+
+    private fun anchorPoint(): Pair<Float, Float> {
+        val b = if (Build.VERSION.SDK_INT >= 30) ctx.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds
+        else android.graphics.Rect(0, 0, ctx.resources.displayMetrics.widthPixels, ctx.resources.displayMetrics.heightPixels)
+        val w = b.width().toFloat(); val h = b.height().toFloat(); val m = 3f
+        return when (InjectionPacing.anchorCorner) { 1 -> (w - m) to m; 2 -> m to (h - m); 3 -> (w - m) to (h - m); else -> m to m }
+    }
+
+    override suspend fun releaseIdle(idleMs: Long) {
+        mutex.withLock {
+            if (ANCHOR_KEY in ptrs && ptrs.size == 1 && SystemClock.uptimeMillis() - lastUserActivity > idleMs) {
+                try { send(MotionEvent.ACTION_UP) } finally { ptrs.clear(); slots.clear() }
+            }
+        }
+    }
 
     override suspend fun cancelAll() {
         mutex.withLock {
@@ -310,7 +340,7 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         }
     }
 
-    private companion object { const val MAX_POINTERS = 10; const val FRAME_MS = 16L }
+    private companion object { const val MAX_POINTERS = 10; const val FRAME_MS = 16L; const val ANCHOR_KEY = Int.MIN_VALUE; const val ANCHOR_SLOT = 31 }
 }
 
 /** Status-only wrapper: ADB-authorized activation means Shizuku was started through ADB (server uid 2000). */

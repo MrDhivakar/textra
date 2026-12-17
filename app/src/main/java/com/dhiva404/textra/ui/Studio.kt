@@ -111,10 +111,10 @@ class StudioVM(private val app: Application, private val profileId: Long) : Andr
         val max = Limits.maxElements(tx.billing.entitlement.value)
         if (state.elements.size >= max) { toast("Free plan allows $max elements per profile. Upgrade to PRO for more."); return }
         snapshot()
-        val colors = listOf(0xFF00E5FF, 0xFF8B5CF6, 0xFF38BDF8, 0xFFF472B6, 0xFF2EE6A6)
+        val defaultColor = kotlinx.coroutines.runBlocking { tx.settings.current().buttonColor }   // one quick DataStore read
         val big = type.isContinuous
         val e = MappingElement(id = nextId++, type = type, label = type.label.take(10),
-            colorArgb = colors[(nextId % colors.size).toInt()].toInt(), w = if (big) 0.25f else 0.12f, h = if (big) 0.25f else 0.12f,
+            colorArgb = defaultColor, w = if (big) 0.25f else 0.12f, h = if (big) 0.25f else 0.12f,
             holdMs = if (type == ElementType.HOLD) 0 else 500,
             targets = if (type.usesTargets) listOf(Target(NormPoint(0.6f, 0.4f))) else emptyList())
         set(state.elements + e); state = state.copy(selectedId = e.id)
@@ -458,6 +458,13 @@ private fun ButtonEditor(e: MappingElement, vm: StudioVM) {
             }
             SliderRow("Target 1 tap duration (ms, 0 = 0.1 ms)", e.tapDurationMs.toFloat().coerceIn(durR.first.toFloat(), durR.last.toFloat()), durR.first.toFloat()..durR.last.toFloat(), 0) { v -> vm.update(e.id) { it.copy(tapDurationMs = v.toLong()) } }
             if (e.mainMode == TapMode.REPEAT) SliderRow("Target 1 repeat interval (ms)", e.repeatIntervalMs.toFloat().coerceIn(intR.first.toFloat(), intR.last.toFloat()), intR.first.toFloat()..intR.last.toFloat(), 0) { v -> vm.update(e.id) { it.copy(repeatIntervalMs = v.toLong()) } }
+        }
+        Muted("Button colour")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            com.dhiva404.textra.domain.ButtonColors.all.forEach { c ->
+                Surface(Modifier.size(32.dp).clip(CircleShape).clickable { vm.update(e.id) { it.copy(colorArgb = c) } }
+                    .border(if (e.colorArgb == c) 3.dp else 1.dp, if (e.colorArgb == c) Color.White else Color(0x44FFFFFF), CircleShape), color = Color(c)) {}
+            }
         }
         if (e.type == ElementType.REPEAT_TAP || (e.type == ElementType.MULTI_TARGET && e.mainMode == TapMode.REPEAT)) {
             SliderRow("Repeat count (0 = endless)", e.repeatCount.toFloat(), 0f..500f, 0) { v -> vm.update(e.id) { it.copy(repeatCount = v.toInt()) } }

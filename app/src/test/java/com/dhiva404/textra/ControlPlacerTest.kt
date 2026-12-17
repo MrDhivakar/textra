@@ -148,3 +148,12 @@ class AccountSpaceTest {
         assertEquals(2, Limits.maxClones(Entitlement(Plan.STARTER))); assertEquals(5, Limits.maxClones(Entitlement(Plan.PLUS))); assertEquals(10, Limits.maxClones(Entitlement(Plan.ELITE)))
     }
 }
+
+class ButtonColorTest {
+    @Test fun paletteStartsWithTheAppMintAndHasNoDuplicates() {
+        assertEquals(ButtonColors.MINT, ButtonColors.all.first())
+        assertEquals(ButtonColors.all.size, ButtonColors.all.toSet().size)
+        assertEquals(ButtonColors.MINT, AppSettings().buttonColor)
+        assertFalse(AppSettings().anchorMode)
+    }
+}

@@ -35,6 +35,9 @@ data class AppSettings(
     val credits: Int = Credits.START,
     val playMode: PlayMode = PlayMode.BALANCE,
     val userId: String = "",
+    val buttonColor: Int = ButtonColors.MINT,
+    val anchorMode: Boolean = false,
+    val anchorCorner: Int = 0,
 )
 
 class SettingsRepository(private val ctx: Context) {
@@ -63,6 +66,9 @@ class SettingsRepository(private val ctx: Context) {
         val playMode = stringPreferencesKey("play_mode")
         val userId = stringPreferencesKey("user_id")
         val clones = stringPreferencesKey("clones_json")
+        val buttonColor = intPreferencesKey("button_color")
+        val anchorMode = booleanPreferencesKey("anchor_mode")
+        val anchorCorner = intPreferencesKey("anchor_corner")
     }
 
     val flow: Flow<AppSettings> = ctx.store.data.map { p ->
@@ -90,6 +96,9 @@ class SettingsRepository(private val ctx: Context) {
             credits = (p[K.credits] ?: Credits.START).coerceIn(0, Credits.MAX),
             playMode = PlayMode.parse(p[K.playMode]),
             userId = p[K.userId] ?: "",
+            buttonColor = p[K.buttonColor] ?: ButtonColors.MINT,
+            anchorMode = p[K.anchorMode] ?: false,
+            anchorCorner = (p[K.anchorCorner] ?: 0).coerceIn(0, 3),
         )
     }
 
@@ -115,6 +124,9 @@ class SettingsRepository(private val ctx: Context) {
     suspend fun setDebugPro(v: Boolean) = set(K.debugPro, v)
     suspend fun setLastInterstitial(t: Long) = set(K.lastInterstitial, t)
     suspend fun setPlayMode(m: PlayMode) = set(K.playMode, m.name)
+    suspend fun setButtonColor(c: Int) = set(K.buttonColor, c)
+    suspend fun setAnchorMode(on: Boolean) = set(K.anchorMode, on)
+    suspend fun setAnchorCorner(c: Int) = set(K.anchorCorner, c.coerceIn(0, 3))
 
     /** The account-space library (cloned apps). */
     val clones: Flow<List<CloneEntry>> get() = ctx.store.data.map { CloneJson.decode(it[K.clones]) }
