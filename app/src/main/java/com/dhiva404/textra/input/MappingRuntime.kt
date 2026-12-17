@@ -154,19 +154,31 @@ class MappingRuntime(
                             val r = ch.receiveCatching()
                             if (r.isClosed) break
                             r.getOrNull()
-                        } else ch.tryReceive().getOrNull()
+                        } else {
+                            val r = ch.tryReceive()
+                            if (r.isClosed && !started) break      // finger lifted while we were retrying: nothing left to do
+                            r.getOrNull()
+                        }
                         if (msg != null) target = JoyShaper.shape(el.joy, JoystickEngine.compute(cfg, msg.first, msg.second), cfg.maxDisplacement)
                         if (!started) {
                             if (target == JoystickEngine.ZERO) continue
                             val r = session.start()
                             executor.lastResult.value = r
-                            if (r !is InjectionResult.Success) break
+                            // One refused DOWN must not kill the stick for the whole press (it did while a repeat button was
+                            // injecting at the same time): try again shortly while the finger is still on it.
+                            if (r !is InjectionResult.Success) { delay(30); continue }
                             started = true
                         }
                         prev = JoystickEngine.smooth(prev, target, cfg.smoothing)
                         if (cfg.smoothing == 0f) prev = target
                         val r = session.moveTo(prev)
-                        if (r !is InjectionResult.Success) { executor.lastResult.value = r; break }
+                        if (r !is InjectionResult.Success) {
+                            // Same here: a single refused MOVE used to end the stick until the finger was lifted and put back.
+                            executor.lastResult.value = r
+                            withContext(NonCancellable) { session.end() }
+                            started = false; prev = JoystickEngine.ZERO
+                            delay(30); continue
+                        }
                         if (!settled || cfg.smoothing > 0f) delay(16)
                     }
                     if (started && cfg.returnToCenter) {
