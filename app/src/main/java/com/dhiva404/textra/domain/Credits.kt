@@ -19,5 +19,12 @@ enum class PlayMode(val label: String, val costPerMinute: Int, val hint: String)
 /** Read by the Shizuku backend: when true, DOWN/UP are injected without waiting for the dispatcher. */
 object InjectionPacing {
     @Volatile var competitive = false
+    /**
+     * Merge mode (default): injected fingers are sent on the REAL touchscreen device with their own pointer ids, and are added
+     * / removed with POINTER_DOWN / POINTER_UP. Android lets only one touch device be active at a time: a finger injected on a
+     * separate device cancelled YOUR fingers on the game (its joystick, buttons, camera) every time a tap started.
+     */
+    @Volatile var merge = true
     const val ASYNC_FLAG = 0x10000
+    const val MERGE_FLAG = 0x20000
 }

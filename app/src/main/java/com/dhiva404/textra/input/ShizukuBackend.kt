@@ -197,7 +197,8 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
     }
 
     // ---- low level: must be called with mutex held
-    private suspend fun send(action: Int): InjectionResult = withContext(Dispatchers.IO) {
+    /** [sync] = wait for the dispatcher's answer even in Competitive mode (needed when the answer decides the next step). */
+    private suspend fun send(action: Int, sync: Boolean = false): InjectionResult = withContext(Dispatchers.IO) {
         val s = service ?: return@withContext InjectionResult.Failed("Shizuku input service is not connected")
         // ptrs is keyed by the CALLER's pointer id (e.g. 1000), while the system needs the real slot id (0..31).
         // Read both from the same entry so the two can never get out of step (this was the NullPointerException).
@@ -207,7 +208,8 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         val xs = FloatArray(entries.size) { entries[it].value.x }
         val ys = FloatArray(entries.size) { entries[it].value.y }
         try {
-            if (s.injectTouch(if (InjectionPacing.competitive) action or InjectionPacing.ASYNC_FLAG else action, ids, xs, ys, downTime, SystemClock.uptimeMillis())) InjectionResult.Success
+            val flags = (if (InjectionPacing.competitive && !sync) InjectionPacing.ASYNC_FLAG else 0) or (if (InjectionPacing.merge) InjectionPacing.MERGE_FLAG else 0)
+            if (s.injectTouch(action or flags, ids, xs, ys, downTime, SystemClock.uptimeMillis())) InjectionResult.Success
             else InjectionResult.Failed(s.lastError().ifBlank { "Injection rejected by the system (check Developer options > \"USB debugging (Security settings)\" on Xiaomi/HyperOS)" }.also { lastError = it })
         } catch (t: Throwable) {
             lastError = "Shizuku service error: ${t.javaClass.simpleName}: ${t.message}"
@@ -225,9 +227,14 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         val slot = (INJECT_ID_BASE until MAX_SLOT).firstOrNull { it !in slots.values } ?: return InjectionResult.Unsupported("No free pointer slot")
         slots[id] = slot
         ptrs[id] = Ptr(x, y)
-        val action = if (ptrs.size == 1) MotionEvent.ACTION_DOWN
-        else MotionEvent.ACTION_POINTER_DOWN or (indexOf(id) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
-        val r = try { send(action) } catch (t: Throwable) { ptrs.remove(id); slots.remove(id); throw t }
+        val pointerDown = MotionEvent.ACTION_POINTER_DOWN or (indexOf(id) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        val r = try {
+            if (ptrs.size > 1) send(pointerDown)
+            else if (!InjectionPacing.merge) send(MotionEvent.ACTION_DOWN)
+            // Merge mode: add the finger to whatever your own fingers are doing (a plain DOWN would restart the gesture and cancel
+            // them). When no finger is on the screen the system refuses that, then a normal DOWN starts the gesture.
+            else send(pointerDown, sync = true).let { if (it is InjectionResult.Success) it else send(MotionEvent.ACTION_DOWN, sync = true) }
+        } catch (t: Throwable) { ptrs.remove(id); slots.remove(id); throw t }
         if (r !is InjectionResult.Success) { ptrs.remove(id); slots.remove(id) }
         return r
     }
@@ -247,9 +254,12 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
 
     private suspend fun up(id: Int): InjectionResult {
         if (id !in ptrs) return InjectionResult.Failed("Pointer $id is not down")
-        val action = if (ptrs.size == 1) MotionEvent.ACTION_UP
-        else MotionEvent.ACTION_POINTER_UP or (indexOf(id) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
-        try { return send(action) } finally { ptrs.remove(id); slots.remove(id) }
+        val pointerUp = MotionEvent.ACTION_POINTER_UP or (indexOf(id) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        try {
+            return if (ptrs.size > 1) send(pointerUp)
+            else if (!InjectionPacing.merge) send(MotionEvent.ACTION_UP)
+            else send(pointerUp, sync = true).let { if (it is InjectionResult.Success) it else send(MotionEvent.ACTION_UP, sync = true) }
+        } finally { ptrs.remove(id); slots.remove(id) }
     }
 
     override suspend fun touchDown(pointerId: Int, x: Float, y: Float) = withContext(NonCancellable) { mutex.withLock { down(pointerId, x, y) } }

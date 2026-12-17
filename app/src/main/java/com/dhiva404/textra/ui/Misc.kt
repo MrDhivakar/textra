@@ -154,6 +154,11 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit) {
             }
         }
         GlassCard {
+            SectionTitle("Touch (advanced)")
+            SwitchRow("Keep my own fingers working", s.mergeTouch) { v -> scope.launch { app.settings.setMergeTouch(v) } }
+            Muted("ON (recommended): TEXTRA's taps are added to your real touches, so you can hold a Repeat Tap button and still use the game's own joystick, buttons and camera. Turn it OFF only if taps stop working in a game.")
+        }
+        GlassCard {
             SectionTitle("Ads & privacy")
             Muted(if (ent.isPro) "No ads with PRO." else "Free plan shows a banner ad on some screens. Ads never appear while mapping is running.")
             if (privacyReq) OutlinedButton(onClick = { ctx.findActivity()?.let { app.ads.showPrivacyOptions(it) } }) { Text("Ad privacy choices") }

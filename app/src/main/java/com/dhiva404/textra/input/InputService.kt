@@ -139,8 +139,19 @@ class InputService : IInputService.Stub() {
         return out
     }
 
+    /** Id of the phone's physical touchscreen (0 when it cannot be found). */
+    private val realTouchDeviceId: Int by lazy {
+        try {
+            InputDevice.getDeviceIds().firstOrNull { id ->
+                val d = InputDevice.getDevice(id)
+                d != null && !d.isVirtual && (d.sources and InputDevice.SOURCE_TOUCHSCREEN) == InputDevice.SOURCE_TOUCHSCREEN
+            } ?: 0
+        } catch (t: Throwable) { 0 }
+    }
+
     override fun injectTouch(rawAction: Int, ids: IntArray, xs: FloatArray, ys: FloatArray, downTime: Long, eventTime: Long): Boolean {
         val competitive = rawAction and 0x10000 != 0         // Competitive mode: never wait for the dispatcher
+        val merge = rawAction and 0x20000 != 0               // same device as the real screen, see InjectionPacing.merge
         val action = rawAction and 0xFFFF
         val m = manager; val fn = inject
         if (m == null || fn == null) return false
@@ -150,7 +161,7 @@ class InputService : IInputService.Stub() {
         val coords = Array(n) { i -> MotionEvent.PointerCoords().apply { x = xs[i]; y = ys[i]; pressure = 1f; size = 1f } }
         val ev = MotionEvent.obtain(
             downTime, if (eventTime == 0L) SystemClock.uptimeMillis() else eventTime, action, n, props, coords,
-            0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
+            0, 0, 1f, 1f, if (merge) realTouchDeviceId else 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
         )
         return try {
             // Some ROMs (HyperOS/MIUI) drop events that are not bound to a display.

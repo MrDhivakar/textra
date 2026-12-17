@@ -117,6 +117,7 @@ class OverlayService : Service(), ControlCallbacks {
     private suspend fun begin(profileId: Long) {
         settings = app.settings.current()
         InjectionPacing.competitive = settings.playMode == PlayMode.COMPETITIVE
+        InjectionPacing.merge = settings.mergeTouch
         loaded = if (profileId > 0) loadProfile(profileId) else null
         loadRuntime()
         userWantsMapping = loaded != null
@@ -194,6 +195,7 @@ class OverlayService : Service(), ControlCallbacks {
         val layoutChanged = s.overlayScale != settings.overlayScale || s.overlayOpacity != settings.overlayOpacity || s.useSafeArea != settings.useSafeArea
         settings = s
         InjectionPacing.competitive = s.playMode == PlayMode.COMPETITIVE
+        InjectionPacing.merge = s.mergeTouch
         val edgeChanged = s.gameBarEnabled != prev.gameBarEnabled || s.gameBarRight != prev.gameBarRight
         if (layoutChanged) rebuild() else updateCrosshair()
         if (edgeChanged) { edgeHandle?.let { runCatching { wm.removeView(it) } }; edgeHandle = null; edgeParams = null; updateEdgeHandle() }
