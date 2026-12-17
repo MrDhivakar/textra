@@ -47,7 +47,7 @@ class KeymapEditorView(
 
     private val d = resources.displayMetrics.density
     private fun dp(v: Int) = (v * d).roundToInt()
-    private val mint = 0xFF21F0A8.toInt()
+    private val mint = 0xFF22D3EE.toInt()
     private val els = initial.toMutableList()
     private var selected: String? = null
     /** Multi-target: 0 = Target 1 (the button's own position), i = extra target i (targets[i-1]). */
@@ -70,7 +70,7 @@ class KeymapEditorView(
     private val addRow = HorizontalScrollView(ctx)
     private val markers = ArrayList<Pair<String, MarkerView>>()   // key "uid|kind|index"
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeWidth = 2f * d; color = 0x8821F0A8.toInt(); pathEffect = DashPathEffect(floatArrayOf(14f, 10f), 0f)
+        style = Paint.Style.STROKE; strokeWidth = 2f * d; color = 0x8822D3EE.toInt(); pathEffect = DashPathEffect(floatArrayOf(14f, 10f), 0f)
     }
     private val short get() = min(app.executor.screenSize().widthPx, app.executor.screenSize().heightPx)
     private fun rounded(color: Int, r: Int) = GradientDrawable().apply { cornerRadius = dp(r).toFloat(); setColor(color) }
@@ -83,7 +83,7 @@ class KeymapEditorView(
         // ---- floating bar (movable)
         val sw = resources.displayMetrics.widthPixels
         val qw = max(dp(360), (sw * 0.36f).toInt())
-        quick.background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(0xF2182022.toInt()); setStroke(dp(1), 0x6621F0A8) }
+        quick.background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(0xF2111927.toInt()); setStroke(dp(1), 0x6622D3EE) }
         quick.setPadding(dp(10), dp(6), dp(10), dp(10))
         quick.addView(headerRow())
         addRow.isHorizontalScrollBarEnabled = false
@@ -96,7 +96,7 @@ class KeymapEditorView(
         // ---- settings sheet (right)
         panelScroll.addView(panel)
         panelScroll.visibility = View.GONE
-        panelScroll.background = GradientDrawable().apply { setColor(0xF2182022.toInt()) }
+        panelScroll.background = GradientDrawable().apply { setColor(0xF2111927.toInt()) }
         val pw = max(dp(320), (sw * 0.46f).toInt())
         addView(panelScroll, LayoutParams(pw, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
         rebuildMarkers(); renderQuick()
@@ -113,7 +113,7 @@ class KeymapEditorView(
     private fun headerRow(): View {
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val grip = TextView(context).apply {
-            text = "⠿ drag"; setTextColor(0xFF9AA8A9.toInt()); textSize = 12f; gravity = Gravity.CENTER_VERTICAL
+            text = "⠿ drag"; setTextColor(0xFF9AA8BD.toInt()); textSize = 12f; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(6), dp(10), dp(6), dp(10))
         }
         var lx = 0f; var ly = 0f
@@ -126,7 +126,7 @@ class KeymapEditorView(
         }
         row.addView(grip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         fun add(c: View) = row.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
-        add(chip("＋ Add", 0xFF1E3A33.toInt(), Color.WHITE) { addRow.visibility = if (addRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE })
+        add(chip("＋ Add", 0xFF14334D.toInt(), Color.WHITE) { addRow.visibility = if (addRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE })
         add(chip("✕", 0xFF3A2A2A.toInt(), 0xFFFFA8A8.toInt()) { onCancel() })
         add(chip("✓ Save", mint, Color.BLACK) { onSave(els.toList()) })
         return row
@@ -134,7 +134,7 @@ class KeymapEditorView(
 
     private fun addChips(): View {
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(2)) }
-        fun add(t: String, type: ElementType) = row.addView(chip(t, 0xFF1E3A33.toInt(), Color.WHITE) { addElement(type) },
+        fun add(t: String, type: ElementType) = row.addView(chip(t, 0xFF14334D.toInt(), Color.WHITE) { addElement(type) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
         add("＋ Tap", ElementType.TAP); add("＋ Repeat", ElementType.REPEAT_TAP); add("＋ Double", ElementType.DOUBLE_TAP)
         add("＋ Hold", ElementType.HOLD); add("＋ Multi", ElementType.MULTI_TARGET); add("＋ Joystick", ElementType.JOYSTICK)
@@ -162,11 +162,11 @@ class KeymapEditorView(
         val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, dp(6)) }
         top.addView(TextView(context).apply {
             text = title; setTextColor(Color.WHITE); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
-            setPadding(dp(12), dp(10), dp(12), dp(10)); background = rounded(0xFF1B4A3C.toInt(), 16)
+            setPadding(dp(12), dp(10), dp(12), dp(10)); background = rounded(0xFF18405E.toInt(), 16)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         fun icon(t: String, enabled: Boolean, a: () -> Unit) = TextView(context).apply {
             text = t; textSize = 18f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; alpha = if (enabled) 1f else 0.35f
-            background = rounded(0xFF1B4A3C.toInt(), 16); setOnClickListener { if (enabled) a() }
+            background = rounded(0xFF18405E.toInt(), 16); setOnClickListener { if (enabled) a() }
         }
         top.addView(icon("🗑", el != null) {
             els.removeAll { it.uid == el!!.uid }; selected = null; panelOpen = false; rebuildMarkers(); renderQuick(); renderPanel()
@@ -185,7 +185,7 @@ class KeymapEditorView(
 
     private fun sizeControl(el: MappingElement?): View {
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(label("Size", 12f, 0xFF9AA8A9.toInt()))
+        col.addView(label("Size", 12f, 0xFF9AA8BD.toInt()))
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val sb = SeekBar(context).apply {
             max = 100
@@ -206,7 +206,7 @@ class KeymapEditorView(
             override fun onStopTrackingTouch(s: SeekBar?) {}
         })
         fun round(t: String, a: () -> Unit) = TextView(context).apply {
-            text = t; textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; background = rounded(0xFF1B4A3C.toInt(), 12); setOnClickListener { a() }
+            text = t; textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; background = rounded(0xFF18405E.toInt(), 12); setOnClickListener { a() }
         }
         row.addView(round("−") { sb.progress = (sb.progress - 4).coerceAtLeast(0); resize(sb.progress) }, LinearLayout.LayoutParams(dp(38), dp(38)))
         row.addView(sb, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -216,7 +216,7 @@ class KeymapEditorView(
         // Visible: 0 = hidden in the game (the button still works), 100 = fully shown
         if (el != null && el.type != ElementType.SENSITIVITY) {
             val canOpacity = Limits.opacityFeature(pro)
-            col.addView(label(if (canOpacity) "Visible" else "Visible (Premium)", 12f, 0xFF9AA8A9.toInt()))
+            col.addView(label(if (canOpacity) "Visible" else "Visible (Premium)", 12f, 0xFF9AA8BD.toInt()))
             val vis = SeekBar(context).apply {
                 max = 100
                 progressTintList = android.content.res.ColorStateList.valueOf(mint)
@@ -246,7 +246,7 @@ class KeymapEditorView(
 
     private fun arrowPad(enabled: Boolean): View {
         fun key(sym: String, dx: Int, dy: Int): View = TextView(context).apply {
-            text = sym; textSize = 16f; gravity = Gravity.CENTER; setTextColor(mint); background = rounded(0xFF1B4A3C.toInt(), 12); alpha = if (enabled) 1f else 0.35f
+            text = sym; textSize = 16f; gravity = Gravity.CENTER; setTextColor(mint); background = rounded(0xFF18405E.toInt(), 12); alpha = if (enabled) 1f else 0.35f
             val rep = object : Runnable { override fun run() { nudge(dx, dy); postDelayed(this, 45) } }
             setOnTouchListener { v, e ->
                 if (enabled) when (e.actionMasked) {
@@ -417,7 +417,7 @@ class KeymapEditorView(
                     update(el.uid) { it.copy(repeatCount = v.toInt()) }
                 })
                 panel.addView(switchRow("Tap once to start, tap again to stop", el.repeatToggle) { v -> update(el.uid) { it.copy(repeatToggle = v) } })
-                panel.addView(label("Off: endless repeat runs while the circle is held. A count runs that many taps.", 12f, 0xFF9AA8A9.toInt()))
+                panel.addView(label("Off: endless repeat runs while the circle is held. A count runs that many taps.", 12f, 0xFF9AA8BD.toInt()))
                 panel.addView(delayRow(el))
             }
             ElementType.HOLD -> panel.addView(slider("Hold Duration (0 = while pressed)", el.holdMs.coerceIn(0, 5000), 0L..5000L, zeroText = "while pressed") { v -> update(el.uid) { it.copy(holdMs = v) } })
@@ -441,11 +441,11 @@ class KeymapEditorView(
             })
         }
         val actions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(16), 0, 0) }
-        actions.addView(chip("CANCEL", 0xFF1E5A48.toInt(), Color.WHITE) {
+        actions.addView(chip("CANCEL", 0xFF1D4F73.toInt(), Color.WHITE) {
             snapshot?.let { s -> els.clear(); els.addAll(s) }          // undo everything changed in this sheet
             panelOpen = false; rebuildMarkers(); renderQuick(); renderPanel()
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(10) })
-        actions.addView(chip("SAVE", 0xFF1E5A48.toInt(), Color.WHITE) { snapshot = null; panelOpen = false; renderPanel() },
+        actions.addView(chip("SAVE", 0xFF1D4F73.toInt(), Color.WHITE) { snapshot = null; panelOpen = false; renderPanel() },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         panel.addView(actions)
     }
@@ -453,7 +453,7 @@ class KeymapEditorView(
     /** Colour of this button's circle (in the game and in the editor). */
     private fun colorRow(el: MappingElement): View {
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(10), 0, dp(2)) }
-        col.addView(label("Button colour", 13f, 0xFF9AA8A9.toInt()))
+        col.addView(label("Button colour", 13f, 0xFF9AA8BD.toInt()))
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(4)) }
         ButtonColors.all.forEach { c ->
             val on = el.colorArgb == c
@@ -472,13 +472,13 @@ class KeymapEditorView(
     }
 
     private fun switchRow(title: String, on: Boolean, onChange: (Boolean) -> Unit): View {
-        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)); background = rounded(0xFF141B1C.toInt(), 14) }
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)); background = rounded(0xFF141D2D.toInt(), 14) }
         row.addView(label(title, 14f, Color.WHITE), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(Switch(context).apply {
             isChecked = on
-            trackTintList = android.content.res.ColorStateList.valueOf(0xFF1E5A48.toInt())
-            thumbTintList = android.content.res.ColorStateList.valueOf(if (on) mint else 0xFFB0BDBE.toInt())
-            setOnCheckedChangeListener { _, v -> onChange(v); thumbTintList = android.content.res.ColorStateList.valueOf(if (v) mint else 0xFFB0BDBE.toInt()) }
+            trackTintList = android.content.res.ColorStateList.valueOf(0xFF1D4F73.toInt())
+            thumbTintList = android.content.res.ColorStateList.valueOf(if (on) mint else 0xFFB4C0D4.toInt())
+            setOnCheckedChangeListener { _, v -> onChange(v); thumbTintList = android.content.res.ColorStateList.valueOf(if (v) mint else 0xFFB4C0D4.toInt()) }
         })
         return LinearLayout(context).apply { setPadding(0, dp(8), 0, 0); addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
     }
@@ -492,7 +492,7 @@ class KeymapEditorView(
             row.addView(TextView(context).apply {
                 text = name; textSize = 12f; gravity = Gravity.CENTER; setPadding(dp(12), dp(10), dp(12), dp(10))
                 setTextColor(if (on) Color.BLACK else Color.WHITE); typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                background = rounded(if (on) mint else 0xFF111718.toInt(), 18)
+                background = rounded(if (on) mint else 0xFF0D1420.toInt(), 18)
                 setOnClickListener {
                     update(el.uid) { e -> e.copy(type = type, holdMs = if (type == ElementType.HOLD && e.holdMs == 500L) 0L else e.holdMs) }
                     renderPanel()
@@ -527,11 +527,11 @@ class KeymapEditorView(
             val (pxx, pyy) = px(p.x, p.y)
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(10), dp(10), dp(10))
-                background = rounded(if (i == sel) 0xFF1B3A33.toInt() else 0xFF141B1C.toInt(), 14)
+                background = rounded(if (i == sel) 0xFF12324B.toInt() else 0xFF141D2D.toInt(), 14)
             }
             val txt = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             txt.addView(label("Target ${i + 1}", 17f, Color.WHITE, bold = true))
-            txt.addView(label("x=${pxx.roundToInt()}  y=${pyy.roundToInt()} | ${mode.label}", 13f, 0xFFB0BDBE.toInt()))
+            txt.addView(label("x=${pxx.roundToInt()}  y=${pyy.roundToInt()} | ${mode.label}", 13f, 0xFFB4C0D4.toInt()))
             row.addView(txt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(TextView(context).apply { text = "⚙"; textSize = 22f; setTextColor(mint); gravity = Gravity.CENTER; setOnClickListener { selTarget = i; renderPanel() } },
                 LinearLayout.LayoutParams(dp(44), dp(44)))
@@ -553,7 +553,7 @@ class KeymapEditorView(
             modeRow.addView(TextView(context).apply {
                 text = m.label; textSize = 12f; gravity = Gravity.CENTER; setPadding(dp(12), dp(10), dp(12), dp(10))
                 setTextColor(if (on) Color.BLACK else Color.WHITE); typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                background = rounded(if (on) mint else 0xFF111718.toInt(), 18)
+                background = rounded(if (on) mint else 0xFF0D1420.toInt(), 18)
                 setOnClickListener {
                     if (sel == 0) update(el.uid) { it.copy(mainMode = m) } else mapTarget { it.withMode(m) }
                     renderPanel()
@@ -582,7 +582,7 @@ class KeymapEditorView(
         } else {
             col.addView(slider("Start delay (after press)", t!!.delayMs.coerceIn(Limits.tapDelayRange(pro)), Limits.tapDelayRange(pro)) { v -> mapTarget { it.copy(delayMs = v) } })
         }
-        if (mode == TapMode.REPEAT) col.addView(label("Endless repeat keeps tapping while the circle is held (or until tapped again in toggle mode).", 12f, 0xFF9AA8A9.toInt()))
+        if (mode == TapMode.REPEAT) col.addView(label("Endless repeat keeps tapping while the circle is held (or until tapped again in toggle mode).", 12f, 0xFF9AA8BD.toInt()))
         return col
     }
 
@@ -591,7 +591,7 @@ class KeymapEditorView(
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, 0) }
         row.addView(label("Total targets: ${el.targets.size + 1}", 15f, Color.WHITE), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         fun round(t: String, a: () -> Unit) = TextView(context).apply {
-            text = t; textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; background = rounded(0xFF1E3A33.toInt(), 14); setOnClickListener { a() }
+            text = t; textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; background = rounded(0xFF14334D.toInt(), 14); setOnClickListener { a() }
         }
         row.addView(round("−") {
             if (el.targets.isNotEmpty()) { update(el.uid) { it.copy(targets = it.targets.dropLast(1)) }; rebuildMarkers(); renderPanel() }
@@ -612,10 +612,10 @@ class KeymapEditorView(
     /** Sensitivity Global, Left / All / Right, X and Y sensitivity and touch acceleration. */
     private fun joyPanel(el: MappingElement): View {
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(label("Adjusting sensitivity X and Y turns the stick push into a curve or moves it further from the touch point.", 13f, 0xFFB0BDBE.toInt()))
+        col.addView(label("Adjusting sensitivity X and Y turns the stick push into a curve or moves it further from the touch point.", 13f, 0xFFB4C0D4.toInt()))
         col.addView(switchRow("Sensitivity Global", el.joy.global) { v -> update(el.uid) { it.copy(joy = it.joy.copy(global = v)) }; renderPanel() })
         if (!el.joy.global) {
-            val tabRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, dp(4)); background = rounded(0xFF111718.toInt(), 22) }
+            val tabRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, dp(4)); background = rounded(0xFF0D1420.toInt(), 22) }
             listOf("Left", "All", "Right").forEachIndexed { i, name ->
                 val on = joyTab == i
                 tabRow.addView(TextView(context).apply {
@@ -637,10 +637,10 @@ class KeymapEditorView(
                 update(el.uid) { e -> e.copy(joy = when (joyTab) { 0 -> e.joy.copy(lx = v); 2 -> e.joy.copy(rx = v); else -> e.joy.copy(lx = v, rx = v) }) }
             })
             Limits.sensHint(pro).takeIf { it.isNotEmpty() }?.let { col.addView(label(it, 12f, mint)) }
-            col.addView(label("Left / Right = how the stick behaves while it is pushed to that side. All sets both.", 12f, 0xFF9AA8A9.toInt()))
+            col.addView(label("Left / Right = how the stick behaves while it is pushed to that side. All sets both.", 12f, 0xFF9AA8BD.toInt()))
         }
         col.addView(switchRow("Touch Acceleration (faster movement)", el.joy.accel) { v -> update(el.uid) { it.copy(joy = it.joy.copy(accel = v)) } })
-        col.addView(label("Drag the big circle to where your game's stick is. Its size follows the Size slider.", 12f, 0xFF9AA8A9.toInt()))
+        col.addView(label("Drag the big circle to where your game's stick is. Its size follows the Size slider.", 12f, 0xFF9AA8BD.toInt()))
         return col
     }
 
@@ -649,7 +649,7 @@ class KeymapEditorView(
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(12), 0, 0) }
         val head = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val value = label("", 15f, Color.WHITE, bold = true)
-        head.addView(label(title, 14f, 0xFFCBD5D6.toInt()), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(label(title, 14f, 0xFFCBD5E1.toInt()), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         head.addView(value); col.addView(head)
         val steps = ((range.endInclusive - range.start) * 100f).roundToInt().coerceAtLeast(1)
         var cur = start.coerceIn(range.start, range.endInclusive)
@@ -669,7 +669,7 @@ class KeymapEditorView(
             override fun onStopTrackingTouch(s: SeekBar?) {}
         })
         fun round(t: String, a: () -> Unit) = TextView(context).apply {
-            text = t; textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; background = rounded(0xFF1E3A33.toInt(), 12); setOnClickListener { a() }
+            text = t; textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; background = rounded(0xFF14334D.toInt(), 12); setOnClickListener { a() }
         }
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         row.addView(round("−") { set(cur - 0.05f, false) }, LinearLayout.LayoutParams(dp(40), dp(38)))
@@ -684,7 +684,7 @@ class KeymapEditorView(
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(12), 0, 0) }
         val head = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val value = label("", 15f, Color.WHITE, bold = true)
-        head.addView(label(title, 14f, 0xFFCBD5D6.toInt()), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(label(title, 14f, 0xFFCBD5E1.toInt()), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         head.addView(value)
         col.addView(head)
         val span = (range.last - range.first).toInt().coerceAtLeast(1)
@@ -709,7 +709,7 @@ class KeymapEditorView(
             override fun onStopTrackingTouch(s: SeekBar?) {}
         })
         fun round(t: String, a: () -> Unit) = TextView(context).apply {
-            text = t; textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; background = rounded(0xFF1E3A33.toInt(), 12); setOnClickListener { a() }
+            text = t; textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; background = rounded(0xFF14334D.toInt(), 12); setOnClickListener { a() }
         }
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         row.addView(round("−") { set(cur - step, false) }, LinearLayout.LayoutParams(dp(40), dp(38)))

@@ -299,12 +299,12 @@ class OverlayService : Service(), ControlCallbacks {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val bubble = TextView(this).apply {
             text = "T"; gravity = Gravity.CENTER; setTextColor(Color.BLACK); textSize = 18f
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF00E5FF.toInt()) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF22D3EE.toInt()) }
             layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
         }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(0xE6101820.toInt()); setStroke(dp(1), 0x6600E5FF) }
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(0xE60F1724.toInt()); setStroke(dp(1), 0x6622D3EE) }
         }
         fun btn(label: String, action: () -> Unit) = TextView(this).apply {
             text = label; setTextColor(Color.WHITE); textSize = 14f; setPadding(dp(8), dp(8), dp(8), dp(8)); setOnClickListener { action() }
@@ -358,7 +358,7 @@ class OverlayService : Service(), ControlCallbacks {
         if (hud != null) return
         val v = TextView(this).apply {
             setTextColor(Color.WHITE); textSize = 11f; setPadding(dp(10), dp(6), dp(10), dp(6)); text = hudText()
-            background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(0xB3000000.toInt()); setStroke(dp(1), 0x6600E5FF) }
+            background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(0xB3000000.toInt()); setStroke(dp(1), 0x6622D3EE) }
         }
         val lp = params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, dp(8), dp(8), false).apply { alpha = 1f }
         try { wm.addView(v, lp); hud = v; hudParams = lp } catch (e: Exception) { toast("Could not show HUD: ${e.message}") }
@@ -370,7 +370,7 @@ class OverlayService : Service(), ControlCallbacks {
         if (box.visibility != View.VISIBLE) return
         box.removeAllViews()
         fun item(label: String, action: () -> Unit) = TextView(this).apply {
-            text = label; setTextColor(0xFF00E5FF.toInt()); textSize = 13f; setPadding(dp(14), dp(6), dp(8), dp(6)); setOnClickListener { action() }
+            text = label; setTextColor(0xFF22D3EE.toInt()); textSize = 13f; setPadding(dp(14), dp(6), dp(8), dp(6)); setOnClickListener { action() }
         }
         val rs = app.scriptRunner.state.value
         if (rs.running) {
@@ -475,7 +475,7 @@ class OverlayService : Service(), ControlCallbacks {
             return
         }
         val v = View(this).apply {
-            background = GradientDrawable().apply { cornerRadius = dp(4).toFloat(); setColor(0x2221F0A8) }
+            background = GradientDrawable().apply { cornerRadius = dp(4).toFloat(); setColor(0x2222D3EE) }
         }
         var sx = 0f; var fired = false
         v.setOnTouchListener { _, e ->

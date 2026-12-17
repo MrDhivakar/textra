@@ -126,6 +126,8 @@ fun InputStatusScreen(onBack: () -> Unit, go: (String) -> Unit) {
     LaunchedEffect(Unit) { while (true) { delay(1000); tick++ } }
     val last by app.executor.lastResult.collectAsState()
     var pending by remember { mutableStateOf(false) }
+    var monitor by remember { mutableStateOf("checking...") }
+    LaunchedEffect(tick) { monitor = app.engine.shizuku.monitorReport() }
     ScreenScaffold("Input engine status", onBack, banner = true) {
         Muted("Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}  |  Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
         key(tick) {
@@ -140,6 +142,12 @@ fun InputStatusScreen(onBack: () -> Unit, go: (String) -> Unit) {
                     Muted(c.notes)
                 }
             }
+        }
+        GlassCard {
+            SectionTitle("Finger monitor")
+            Muted("Lets TEXTRA see the fingers you keep on the game (its own joystick, camera) so a repeat tap does not cancel them. It must say \"running\".")
+            val okMon = monitor.startsWith("running")
+            Text(monitor, fontSize = 13.sp(), color = if (okMon) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
         }
         GlassCard {
             SectionTitle("Test injection")

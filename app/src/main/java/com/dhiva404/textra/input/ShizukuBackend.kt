@@ -137,6 +137,12 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         try { s.cloneOp(op, user, arg) to "" } catch (t: Throwable) { "" to "Shizuku service error: ${t.message}" }
     }
 
+    /** State of the real-finger monitor inside the service (needed so a repeat tap does not cancel the game's own joystick). */
+    suspend fun monitorReport(): String = withContext(Dispatchers.IO) {
+        val s = service?.takeIf { !it.dead } ?: return@withContext "service not connected"
+        try { s.monitorReport() } catch (t: Throwable) { "unknown (${t.message})" }
+    }
+
     /** Aggregate CPU jiffies line of /proc/stat, "" when unknown. */
     suspend fun cpuStat(): String = withContext(Dispatchers.IO) {
         val s = slow() ?: return@withContext ""

@@ -37,9 +37,9 @@ interface GameBarCallbacks {
     fun onClose()
 }
 
-private const val MINT = 0xFF21F0A8.toInt()
-private const val MINT_DIM = 0xFF1B3A32.toInt()
-private const val MUTED = 0xFF9AA8A9.toInt()
+private const val MINT = 0xFF22D3EE.toInt()
+private const val MINT_DIM = 0xFF12324B.toInt()
+private const val MUTED = 0xFF9AA8BD.toInt()
 
 /**
  * The quick panel that opens when you swipe in from the screen edge while a game is running.
@@ -67,7 +67,7 @@ class GameBarView(ctx: Context, private val cb: GameBarCallbacks, private val la
 
     private val icons = HashMap<String, GlyphButton>()
     private lateinit var gauge: GaugeView
-    private val info = TextView(ctx).apply { setTextColor(0xFF9AA8A9.toInt()); setTextSize(TypedValue.COMPLEX_UNIT_PX, 26f * u); gravity = Gravity.CENTER; text = "" }
+    private val info = TextView(ctx).apply { setTextColor(0xFF9AA8BD.toInt()); setTextSize(TypedValue.COMPLEX_UNIT_PX, 26f * u); gravity = Gravity.CENTER; text = "" }
     private val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
 
     init {
@@ -155,7 +155,7 @@ class GameBarView(ctx: Context, private val cb: GameBarCallbacks, private val la
             this.max = max; progress = start.coerceIn(0, max)
             progressTintList = android.content.res.ColorStateList.valueOf(MINT)
             thumbTintList = android.content.res.ColorStateList.valueOf(MINT)
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF2F4A43.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF2A4560.toInt())
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, pr: Int, fromUser: Boolean) { if (fromUser) onChange(pr) }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
@@ -232,8 +232,8 @@ class GameBarView(ctx: Context, private val cb: GameBarCallbacks, private val la
 /** Dark card with chamfered corners, a notch at the top and bottom centre and a glowing mint outline. */
 private class FrameCard(ctx: Context, private val u: Float) : LinearLayout(ctx) {
     private val d = u * 2.4f
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0xF2101718.toInt() }
-    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 7f * d; color = 0x3321F0A8; strokeJoin = Paint.Join.ROUND }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0xF20E1522.toInt() }
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 7f * d; color = 0x3322D3EE; strokeJoin = Paint.Join.ROUND }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f * d; color = MINT; strokeJoin = Paint.Join.ROUND }
     private val path = Path()
 
@@ -271,8 +271,8 @@ private class GaugeView(ctx: Context, private val d: Float) : View(ctx) {
     /** Why there is no FPS number (shown in small text under the gauge). */
     var note: String? = null
     private val seg = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val box = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * d; color = 0x7721F0A8 }
-    private val boxFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0xFF121B1C.toInt() }
+    private val box = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * d; color = 0x7722D3EE }
+    private val boxFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0xFF111A29.toInt() }
     private val big = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = MINT; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
     private val small = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = MUTED; textAlign = Paint.Align.CENTER }
     private val rect = RectF()
@@ -330,9 +330,9 @@ private class GlyphButton(ctx: Context, private val kind: String, private val d:
 
     override fun onDraw(c: Canvas) {
         val cx = width / 2f; val cy = height / 2f; val r = min(width, height) / 2f - 2f * d
-        disc.color = if (on) 0xFF167050.toInt() else 0xFF2A3335.toInt()
+        disc.color = if (on) 0xFF0E7490.toInt() else 0xFF243044.toInt()
         ring.strokeWidth = if (on) 2.5f * d else 1f * d
-        ring.color = if (on) MINT else 0xFF3A4547.toInt()
+        ring.color = if (on) MINT else 0xFF2F3E57.toInt()
         c.drawCircle(cx, cy, r, disc); c.drawCircle(cx, cy, r, ring)
         drawGlyph(c, kind, cx, cy, r * 0.46f, ink, d, Color.WHITE)
     }

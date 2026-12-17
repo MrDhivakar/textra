@@ -10,7 +10,7 @@ import java.io.IOException
  * stdin/stdout. The pipe belongs to this one process, so no other app can reach it, and the service ends when TEXTRA closes it.
  *
  * Protocol: one request per line, tab separated (strings are Base64). Reply: "@@OK<TAB><base64>" or "@@ERR<TAB><base64>".
- * Commands: H ping, T touch, E lastError, S surfaceLatency, F foreground, P pid, G setSystemSetting, Q quit.
+ * Commands: H ping, M monitor report, T touch, E lastError, S surfaceLatency, F foreground, P pid, G setSystemSetting, Q quit.
  */
 private fun enc(s: String) = Base64.encodeToString(s.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
 private fun dec(s: String) = String(Base64.decode(s, Base64.NO_WRAP), Charsets.UTF_8)
@@ -38,6 +38,7 @@ object PipeMain {
                     "F" -> svc.foregroundPackage()
                     "P" -> svc.servicePid().toString()
                     "G" -> if (svc.setSystemSetting(dec(p[1]), p[2].toInt())) "1" else "0"
+                    "M" -> svc.monitorReport()
                     "C" -> svc.cpuStat()
                     "R" -> svc.cleanRam()
                     "X" -> if (svc.forceStop(dec(p[1]))) "1" else "0"
@@ -133,6 +134,7 @@ class PipeInputService(private val proc: Process) : IInputService {
     override fun servicePid(): Int = call("P").toInt()
     override fun setSystemSetting(key: String, value: Int): Boolean = call("G\t${enc(key)}\t$value") == "1"
     fun cpuStat(): String = call("C")
+    fun monitorReport(): String = call("M")
     fun cleanRam(): String = call("R")
     fun forceStop(pkg: String): Boolean = call("X\t${enc(pkg)}") == "1"
     fun cloneOp(op: String, user: Int, arg: String): String = call("K\t$op\t$user\t${enc(arg)}")

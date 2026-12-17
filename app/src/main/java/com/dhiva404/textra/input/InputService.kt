@@ -144,6 +144,10 @@ class InputService : IInputService.Stub() {
     private val realPtrs = java.util.concurrent.ConcurrentHashMap<Int, FloatArray>()
     @Volatile var monitorStatus: String = "not started"; private set
 
+    /** One line for the Input status screen: monitor state and how many real fingers it currently sees. */
+    fun monitorReport(): String = "$monitorStatus | real fingers seen now: ${realPtrs.size} | events seen: $monitorEvents"
+    @Volatile private var monitorEvents = 0L
+
     private fun trackReal(e: MotionEvent) {
         val am = e.actionMasked
         when (am) {
@@ -186,7 +190,7 @@ class InputService : IInputService.Stub() {
                 @Suppress("UNUSED_VARIABLE")
                 val receiver = object : android.view.InputEventReceiver(channel, android.os.Looper.myLooper()) {
                     override fun onInputEvent(event: InputEvent) {
-                        try { if (event is MotionEvent) trackReal(event) } catch (_: Throwable) {}
+                        try { if (event is MotionEvent) { monitorEvents++; trackReal(event) } } catch (_: Throwable) {}
                         finishInputEvent(event, false)
                     }
                 }
@@ -236,8 +240,14 @@ class InputService : IInputService.Stub() {
                     (if (isDown) MotionEvent.ACTION_POINTER_DOWN else MotionEvent.ACTION_POINTER_UP) or ((rc + ourIdx.coerceAtLeast(0)) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
                 else if (isDown) MotionEvent.ACTION_DOWN else MotionEvent.ACTION_UP
                 ids = nIds; xs = nxs; ys = nys
-            } else if (appReal > 0) {
-                ids = ids.copyOfRange(appReal, ids.size); xs = xs.copyOfRange(appReal, xs.size); ys = ys.copyOfRange(appReal, ys.size)
+            } else {
+                // MOVE: same rule as DOWN / UP. An event that lists only our pointer while the user's fingers are down does not match
+                // what the system tracks for this device, so the user's gesture (joystick, camera) could be cancelled. List the real
+                // fingers (latest known positions from the monitor) first, ours after them.
+                val nIds = IntArray(rc + oursN) { if (it < rc) real[it].key else ids[appReal + it - rc] }
+                val nxs = FloatArray(rc + oursN) { if (it < rc) real[it].value[0] else xs[appReal + it - rc] }
+                val nys = FloatArray(rc + oursN) { if (it < rc) real[it].value[1] else ys[appReal + it - rc] }
+                ids = nIds; xs = nxs; ys = nys
             }
         }
         val n = ids.size

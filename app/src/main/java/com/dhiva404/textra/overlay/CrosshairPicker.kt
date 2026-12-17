@@ -31,7 +31,7 @@ class CrosshairPickerView(
 ) : FrameLayout(ctx) {
     private val d = resources.displayMetrics.density
     private fun dp(v: Int) = (v * d).roundToInt()
-    private val mint = 0xFF21F0A8.toInt()
+    private val mint = 0xFF22D3EE.toInt()
     private val preview = CrosshairView(ctx, cfg)
     private val body = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     private val palette = listOf(0xFF00E5FF.toInt()) + ButtonColors.all
@@ -42,7 +42,7 @@ class CrosshairPickerView(
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL; isClickable = true
             setPadding(dp(22), dp(18), dp(22), dp(18))
-            background = GradientDrawable().apply { cornerRadius = dp(28).toFloat(); setColor(0xF2182022.toInt()); setStroke(dp(1), 0x6621F0A8) }
+            background = GradientDrawable().apply { cornerRadius = dp(28).toFloat(); setColor(0xF2111927.toInt()); setStroke(dp(1), 0x6622D3EE) }
         }
         val w = (resources.displayMetrics.widthPixels * 0.55f).toInt().coerceIn(dp(320), dp(560))
         card.addView(body)
@@ -64,7 +64,7 @@ class CrosshairPickerView(
     private fun chip(text: String, on: Boolean, a: () -> Unit) = TextView(context).apply {
         this.text = text; textSize = 13f; gravity = Gravity.CENTER; setPadding(dp(14), dp(9), dp(14), dp(9))
         setTextColor(if (on) Color.BLACK else Color.WHITE); typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-        background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(if (on) mint else 0xFF111718.toInt()) }
+        background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(if (on) mint else 0xFF0D1420.toInt()) }
         setOnClickListener { a() }
     }
 
@@ -74,7 +74,7 @@ class CrosshairPickerView(
         (preview.parent as? ViewGroup)?.removeView(preview)
         body.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(110)).apply { topMargin = dp(6) })
 
-        body.addView(label("Shape", 13f, 0xFF9AA8A9.toInt()))
+        body.addView(label("Shape", 13f, 0xFF9AA8BD.toInt()))
         val shapes = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         CrosshairShape.entries.forEach { sh ->
             val locked = !sh.free && !canAllShapes
@@ -84,7 +84,7 @@ class CrosshairPickerView(
         }
         body.addView(HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(shapes) })
 
-        body.addView(label("Colour", 13f, 0xFF9AA8A9.toInt()))
+        body.addView(label("Colour", 13f, 0xFF9AA8BD.toInt()))
         val colors = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         palette.forEach { c ->
             val on = cfg.colorArgb == c
@@ -103,7 +103,7 @@ class CrosshairPickerView(
 
     private fun slider(title: String, value: Int, min: Int, max: Int, onChange: (Int) -> Unit): View {
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        val head = label("$title: $value", 13f, 0xFFCBD5D6.toInt())
+        val head = label("$title: $value", 13f, 0xFFCBD5E1.toInt())
         col.addView(head)
         col.addView(SeekBar(context).apply {
             this.max = max - min; progress = (value - min).coerceIn(0, max - min)
