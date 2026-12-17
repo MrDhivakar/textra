@@ -139,6 +139,63 @@ class InputService : IInputService.Stub() {
         return out
     }
 
+    // ---- real-finger monitor -------------------------------------------------------------------------------------------
+    private val INJECT_BASE = 20                      // our fingers use ids >= 20, real fingers are always below
+    private val realPtrs = java.util.concurrent.ConcurrentHashMap<Int, FloatArray>()
+    @Volatile var monitorStatus: String = "not started"; private set
+
+    private fun trackReal(e: MotionEvent) {
+        val am = e.actionMasked
+        when (am) {
+            MotionEvent.ACTION_CANCEL -> for (i in 0 until e.pointerCount) realPtrs.remove(e.getPointerId(i))
+            MotionEvent.ACTION_UP -> { val id = e.getPointerId(0); if (id < INJECT_BASE) realPtrs.remove(id) }
+            else -> {
+                for (i in 0 until e.pointerCount) {
+                    val id = e.getPointerId(i)
+                    if (id < INJECT_BASE) realPtrs[id] = floatArrayOf(e.getX(i), e.getY(i))
+                }
+                if (am == MotionEvent.ACTION_POINTER_UP) { val id = e.getPointerId(e.actionIndex); if (id < INJECT_BASE) realPtrs.remove(id) }
+            }
+        }
+    }
+
+    /**
+     * Listens to every touch on the display (a system "gesture monitor", allowed for the shell identity that Shizuku gives us) so the
+     * ids and positions of the user's real fingers are known even when they are on the game and not on a TEXTRA control.
+     * Never consumes anything. If it cannot start, [monitorStatus] says why and injection works as before.
+     */
+    fun startMonitor() {
+        if (monitorStatus == "running" || monitorStatus == "starting") return
+        monitorStatus = "starting"
+        Thread({
+            try {
+                android.os.Looper.prepare()
+                var monitor: Any? = null
+                val errs = StringBuilder()
+                for (name in listOf("android.hardware.input.InputManagerGlobal", "android.hardware.input.InputManager")) {
+                    try {
+                        val cls = Class.forName(name)
+                        val mgr = cls.getDeclaredMethod("getInstance").apply { isAccessible = true }.invoke(null)
+                        val fn = cls.getMethod("monitorGestureInput", String::class.java, Int::class.javaPrimitiveType)
+                        monitor = fn.invoke(mgr, "textra-touch", 0)
+                        if (monitor != null) break
+                    } catch (t: Throwable) { errs.append("$name: ${t.cause?.message ?: t.message}; ") }
+                }
+                if (monitor == null) { monitorStatus = "failed: $errs"; return@Thread }
+                val channel = monitor.javaClass.getMethod("getInputChannel").invoke(monitor) as android.view.InputChannel
+                @Suppress("UNUSED_VARIABLE")
+                val receiver = object : android.view.InputEventReceiver(channel, android.os.Looper.myLooper()) {
+                    override fun onInputEvent(event: InputEvent) {
+                        try { if (event is MotionEvent) trackReal(event) } catch (_: Throwable) {}
+                        finishInputEvent(event, false)
+                    }
+                }
+                monitorStatus = "running"
+                android.os.Looper.loop()
+            } catch (t: Throwable) { monitorStatus = "failed: ${t.javaClass.simpleName}: ${t.cause?.message ?: t.message}" }
+        }, "textra-monitor").apply { isDaemon = true; start() }
+    }
+
     /** Id of the phone's physical touchscreen (0 when it cannot be found). */
     private val realTouchDeviceId: Int by lazy {
         try {
@@ -152,11 +209,38 @@ class InputService : IInputService.Stub() {
     override fun injectTouch(rawAction: Int, ids: IntArray, xs: FloatArray, ys: FloatArray, downTime: Long, eventTime: Long): Boolean {
         val competitive = rawAction and 0x10000 != 0         // Competitive mode: never wait for the dispatcher
         val merge = rawAction and 0x20000 != 0               // same device as the real screen, see InjectionPacing.merge
-        val action = rawAction and 0xFFFF
+        val action0 = rawAction and 0xFFFF
         val m = manager; val fn = inject
         if (m == null || fn == null) return false
+        if (ids.isEmpty() || xs.size != ids.size || ys.size != ids.size) { error = "Bad pointer arrays"; return false }
+        var action = action0
+        var ids = ids; var xs = xs; var ys = ys
+        if (merge && monitorStatus == "running") {
+            // The monitor sees EVERY real finger, also the ones on the game itself (its own joystick / camera) that TEXTRA never
+            // receives. Android only accepts a lone injected tap as POINTER_DOWN/UP when those fingers are listed in the same event;
+            // otherwise the tap looks like a brand-new gesture and the game cancels the real finger (joystick stops while repeating).
+            val appReal = ids.count { it < INJECT_BASE }                 // the app lists the fingers it knows first, ours after
+            val real = realPtrs.entries.sortedBy { it.key }
+            val rc = real.size
+            val masked = action and MotionEvent.ACTION_MASK
+            val isDown = masked == MotionEvent.ACTION_DOWN || masked == MotionEvent.ACTION_POINTER_DOWN
+            val isUp = masked == MotionEvent.ACTION_UP || masked == MotionEvent.ACTION_POINTER_UP
+            val oursN = ids.size - appReal
+            if (isDown || isUp) {
+                val ourIdx = if (masked == MotionEvent.ACTION_POINTER_DOWN || masked == MotionEvent.ACTION_POINTER_UP)
+                    ((action and MotionEvent.ACTION_POINTER_INDEX_MASK) shr MotionEvent.ACTION_POINTER_INDEX_SHIFT) - appReal else 0
+                val nIds = IntArray(rc + oursN) { if (it < rc) real[it].key else ids[appReal + it - rc] }
+                val nxs = FloatArray(rc + oursN) { if (it < rc) real[it].value[0] else xs[appReal + it - rc] }
+                val nys = FloatArray(rc + oursN) { if (it < rc) real[it].value[1] else ys[appReal + it - rc] }
+                action = if (rc + oursN > 1)
+                    (if (isDown) MotionEvent.ACTION_POINTER_DOWN else MotionEvent.ACTION_POINTER_UP) or ((rc + ourIdx.coerceAtLeast(0)) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+                else if (isDown) MotionEvent.ACTION_DOWN else MotionEvent.ACTION_UP
+                ids = nIds; xs = nxs; ys = nys
+            } else if (appReal > 0) {
+                ids = ids.copyOfRange(appReal, ids.size); xs = xs.copyOfRange(appReal, xs.size); ys = ys.copyOfRange(appReal, ys.size)
+            }
+        }
         val n = ids.size
-        if (n == 0 || xs.size != n || ys.size != n) { error = "Bad pointer arrays"; return false }
         val props = Array(n) { i -> MotionEvent.PointerProperties().apply { id = ids[i]; toolType = MotionEvent.TOOL_TYPE_FINGER } }
         val coords = Array(n) { i -> MotionEvent.PointerCoords().apply { x = xs[i]; y = ys[i]; pressure = 1f; size = 1f } }
         val ev = MotionEvent.obtain(

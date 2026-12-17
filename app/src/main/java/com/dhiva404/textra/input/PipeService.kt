@@ -23,6 +23,7 @@ object PipeMain {
     @JvmStatic
     fun main(args: Array<String>) {
         val svc = InputService()
+        svc.startMonitor()                         // learn where the user's real fingers are (see InputService.startMonitor)
         val rd = System.`in`.bufferedReader()
         while (true) {
             val line = rd.readLine() ?: break          // stdin closed = TEXTRA is gone: stop
