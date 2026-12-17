@@ -145,7 +145,7 @@ fun InputStatusScreen(onBack: () -> Unit, go: (String) -> Unit) {
         }
         GlassCard {
             SectionTitle("Finger monitor")
-            Muted("Lets TEXTRA see the fingers you keep on the game (its own joystick, camera) so a repeat tap does not cancel them. It must say \"running\".")
+            Muted("Lets TEXTRA see the fingers you keep on the game (its own joystick, camera) so a repeat tap does not cancel them. It must say \"running\". Hold a finger on the screen: \"real fingers seen\" must become 1.")
             val okMon = monitor.startsWith("running")
             Text(monitor, fontSize = 13.sp(), color = if (okMon) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
         }

@@ -145,7 +145,7 @@ class InputService : IInputService.Stub() {
     @Volatile var monitorStatus: String = "not started"; private set
 
     /** One line for the Input status screen: monitor state and how many real fingers it currently sees. */
-    fun monitorReport(): String = "$monitorStatus | real fingers seen now: ${realPtrs.size} | events seen: $monitorEvents"
+    fun monitorReport(): String = "$monitorStatus | real fingers seen now: ${realPtrs.size} | frames seen: $monitorEvents | rot=$rot screen=${natW.toInt()}x${natH.toInt()} $displayNote"
     @Volatile private var monitorEvents = 0L
 
     private fun trackReal(e: MotionEvent) {
@@ -169,7 +169,7 @@ class InputService : IInputService.Stub() {
      * Never consumes anything. If it cannot start, [monitorStatus] says why and injection works as before.
      */
     fun startMonitor() {
-        if (monitorStatus == "running" || monitorStatus == "starting") return
+        if (monitorStatus.startsWith("running") || monitorStatus == "starting") return
         monitorStatus = "starting"
         Thread({
             try {
@@ -185,7 +185,14 @@ class InputService : IInputService.Stub() {
                         if (monitor != null) break
                     } catch (t: Throwable) { errs.append("$name: ${t.cause?.message ?: t.message}; ") }
                 }
-                if (monitor == null) { monitorStatus = "failed: $errs"; return@Thread }
+                if (monitor == null) {
+                    // The shell identity of this phone may not hold MONITOR_INPUT. Fallback: read the touchscreen's raw events
+                    // (/dev/input/eventN, readable by the shell group, the same source `getevent` uses).
+                    val why = errs.toString()
+                    try { runRawTouch() }
+                    catch (t: Throwable) { monitorStatus = "failed: gesture monitor: $why | raw touch: ${t.javaClass.simpleName} ${t.cause?.message ?: t.message}" }
+                    return@Thread
+                }
                 val channel = monitor.javaClass.getMethod("getInputChannel").invoke(monitor) as android.view.InputChannel
                 @Suppress("UNUSED_VARIABLE")
                 val receiver = object : android.view.InputEventReceiver(channel, android.os.Looper.myLooper()) {
@@ -198,6 +205,128 @@ class InputService : IInputService.Stub() {
                 android.os.Looper.loop()
             } catch (t: Throwable) { monitorStatus = "failed: ${t.javaClass.simpleName}: ${t.cause?.message ?: t.message}" }
         }, "textra-monitor").apply { isDaemon = true; start() }
+    }
+
+    // ---- raw touchscreen reader (fallback real-finger source) ---------------------------------------------------------------
+    private class TouchDev(val path: String, val minX: Int, val maxX: Int, val minY: Int, val maxY: Int, val slots: Int)
+    private class DevBlock { var path = ""; var direct = false; var minX = 0; var maxX = -1; var minY = 0; var maxY = -1; var slotMax = -1 }
+    @Volatile private var natW = 0f
+    @Volatile private var natH = 0f
+    @Volatile private var rot = 0
+    private var displayNote = ""
+    private var lastDisplayRefresh = 0L
+    private var windowManager: Any? = null
+
+    private fun findTouchDevice(): TouchDev {
+        val out = run(5, "getevent", "-lp")
+        val blocks = ArrayList<DevBlock>(); var cur: DevBlock? = null
+        val rx = Regex("min\\s+(-?\\d+),\\s*max\\s+(-?\\d+)")
+        for (line in out.lineSequence()) {
+            val t = line.trim()
+            if (t.startsWith("add device")) { cur = DevBlock().also { blocks.add(it); it.path = t.substringAfter(": ").trim() }; continue }
+            val b = cur ?: continue
+            val m = rx.find(t)
+            when {
+                t.contains("INPUT_PROP_DIRECT") -> b.direct = true
+                t.contains("ABS_MT_POSITION_X") && m != null -> { b.minX = m.groupValues[1].toInt(); b.maxX = m.groupValues[2].toInt() }
+                t.contains("ABS_MT_POSITION_Y") && m != null -> { b.minY = m.groupValues[1].toInt(); b.maxY = m.groupValues[2].toInt() }
+                t.contains("ABS_MT_SLOT") && m != null -> b.slotMax = m.groupValues[2].toInt()
+            }
+        }
+        val ok = blocks.filter { it.maxX > 0 && it.maxY > 0 && it.slotMax >= 0 }
+        val best = ok.filter { it.direct }.ifEmpty { ok }.maxByOrNull { it.maxX.toLong() * it.maxY }
+            ?: throw IllegalStateException("no multi-touch screen found in `getevent -lp` (${blocks.size} devices)")
+        return TouchDev(best.path, best.minX, best.maxX, best.minY, best.maxY, (best.slotMax + 1).coerceIn(1, 32))
+    }
+
+    /** Current display rotation and size, read from the window manager (hidden API, fine for the shell-identity process). */
+    private fun refreshDisplay(dev: TouchDev) {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastDisplayRefresh < 250 && natW > 0f) return
+        lastDisplayRefresh = now
+        try {
+            if (windowManager == null) {
+                val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "window") as android.os.IBinder
+                windowManager = Class.forName("android.view.IWindowManager\$Stub").getMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder)
+            }
+            val w = windowManager!!
+            rot = (w.javaClass.getMethod("getDefaultDisplayRotation").invoke(w) as Int) and 3
+            val pt = android.graphics.Point()
+            w.javaClass.getMethod("getBaseDisplaySize", Int::class.javaPrimitiveType, android.graphics.Point::class.java).invoke(w, 0, pt)
+            val lo = minOf(pt.x, pt.y).toFloat(); val hi = maxOf(pt.x, pt.y).toFloat()
+            // natural (rotation 0) orientation follows the touch panel's own shape
+            if (dev.maxX <= dev.maxY) { natW = lo; natH = hi } else { natW = hi; natH = lo }
+            displayNote = ""
+        } catch (t: Throwable) {
+            if (natW <= 0f) {   // fallback: `wm size` (natural orientation), rotation unknown = 0
+                val m = Regex("(\\d+)x(\\d+)").find(run(3, "wm", "size"))
+                if (m != null) {
+                    val a = m.groupValues[1].toFloat(); val b = m.groupValues[2].toFloat()
+                    if (dev.maxX <= dev.maxY) { natW = minOf(a, b); natH = maxOf(a, b) } else { natW = maxOf(a, b); natH = minOf(a, b) }
+                }
+            }
+            displayNote = "rotation unknown (${t.javaClass.simpleName})"
+        }
+    }
+
+    /** Blocks forever: follows every finger on the touchscreen and keeps [realPtrs] (id -> x,y in display pixels) up to date. */
+    private fun runRawTouch() {
+        val dev = findTouchDevice()
+        val sz = if (android.os.Process.is64Bit()) 24 else 16          // struct input_event: timeval + u16 type + u16 code + s32 value
+        val off = sz - 8
+        val n = dev.slots
+        val tid = IntArray(n) { -1 }; val rawX = IntArray(n); val rawY = IntArray(n)
+        val idByTid = HashMap<Int, Int>()
+        var slot = 0
+        java.io.FileInputStream(dev.path).use { ins ->
+            monitorStatus = "running (raw touch ${dev.path})"
+            val chunk = ByteArray(sz * 64)
+            val bb = java.nio.ByteBuffer.wrap(chunk).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            while (true) {
+                val len = ins.read(chunk)
+                if (len <= 0) break
+                var i = 0
+                while (i + sz <= len) {
+                    val type = bb.getShort(i + off).toInt() and 0xFFFF
+                    val code = bb.getShort(i + off + 2).toInt() and 0xFFFF
+                    val value = bb.getInt(i + off + 4)
+                    i += sz
+                    if (type == 3) {                                    // EV_ABS
+                        when (code) {
+                            0x2f -> slot = value.coerceIn(0, n - 1)     // ABS_MT_SLOT
+                            0x39 -> tid[slot] = value                   // ABS_MT_TRACKING_ID (-1 = finger lifted)
+                            0x35 -> rawX[slot] = value                  // ABS_MT_POSITION_X
+                            0x36 -> rawY[slot] = value                  // ABS_MT_POSITION_Y
+                        }
+                    } else if (type == 0 && code == 0) {                // EV_SYN / SYN_REPORT: one complete frame
+                        refreshDisplay(dev)
+                        val present = (0 until n).filter { tid[it] >= 0 }
+                        val live = present.map { tid[it] }.toSet()
+                        idByTid.keys.retainAll(live)                    // same rule as Android's input reader: lowest free pointer id
+                        for (sl in present) if (tid[sl] !in idByTid) {
+                            val free = (0 until INJECT_BASE).firstOrNull { it !in idByTid.values } ?: continue
+                            idByTid[tid[sl]] = free
+                        }
+                        val nowPtrs = HashMap<Int, FloatArray>()
+                        for (sl in present) {
+                            val id = idByTid[tid[sl]] ?: continue
+                            val nx = (rawX[sl] - dev.minX) * natW / (dev.maxX - dev.minX + 1f)
+                            val ny = (rawY[sl] - dev.minY) * natH / (dev.maxY - dev.minY + 1f)
+                            nowPtrs[id] = when (rot) {
+                                1 -> floatArrayOf(ny, natW - nx)
+                                2 -> floatArrayOf(natW - nx, natH - ny)
+                                3 -> floatArrayOf(natH - ny, nx)
+                                else -> floatArrayOf(nx, ny)
+                            }
+                        }
+                        for (k in realPtrs.keys.toList()) if (k !in nowPtrs) realPtrs.remove(k)
+                        for ((k, v) in nowPtrs) realPtrs[k] = v
+                        monitorEvents++
+                    }
+                }
+            }
+        }
+        monitorStatus = "failed: raw touch stream ended"
     }
 
     /** Id of the phone's physical touchscreen (0 when it cannot be found). */
@@ -219,7 +348,7 @@ class InputService : IInputService.Stub() {
         if (ids.isEmpty() || xs.size != ids.size || ys.size != ids.size) { error = "Bad pointer arrays"; return false }
         var action = action0
         var ids = ids; var xs = xs; var ys = ys
-        if (merge && monitorStatus == "running") {
+        if (merge && monitorStatus.startsWith("running")) {
             // The monitor sees EVERY real finger, also the ones on the game itself (its own joystick / camera) that TEXTRA never
             // receives. Android only accepts a lone injected tap as POINTER_DOWN/UP when those fingers are listed in the same event;
             // otherwise the tap looks like a brand-new gesture and the game cancels the real finger (joystick stops while repeating).
