@@ -198,24 +198,34 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
 
     // ---- low level: must be called with mutex held
     /** [sync] = wait for the dispatcher's answer even in Competitive mode (needed when the answer decides the next step). */
-    private suspend fun send(action: Int, sync: Boolean = false): InjectionResult = withContext(Dispatchers.IO) {
+    private suspend fun send(action: Int, sync: Boolean = false, real: List<RealTouches.P> = emptyList()): InjectionResult = withContext(Dispatchers.IO) {
         val s = service ?: return@withContext InjectionResult.Failed("Shizuku input service is not connected")
         // ptrs is keyed by the CALLER's pointer id (e.g. 1000), while the system needs the real slot id (0..31).
         // Read both from the same entry so the two can never get out of step (this was the NullPointerException).
         val entries = ptrs.entries.toList()
         if (entries.isEmpty()) return@withContext InjectionResult.Failed("No pointer is down")
-        val ids = IntArray(entries.size) { slots[entries[it].key] ?: (INJECT_ID_BASE + it) }
-        val xs = FloatArray(entries.size) { entries[it].value.x }
-        val ys = FloatArray(entries.size) { entries[it].value.y }
+        // Merge mode: the user's own fingers come first in the event (same ids they really have), ours after them. The pointer index
+        // inside POINTER_DOWN / POINTER_UP was computed among OUR pointers, so it moves up by the number of real ones.
+        val r = real.size
+        val masked = action and MotionEvent.ACTION_MASK
+        val act = if (r > 0 && (masked == MotionEvent.ACTION_POINTER_DOWN || masked == MotionEvent.ACTION_POINTER_UP))
+            masked or ((((action and MotionEvent.ACTION_POINTER_INDEX_MASK) shr MotionEvent.ACTION_POINTER_INDEX_SHIFT) + r) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        else action
+        val ids = IntArray(r + entries.size) { if (it < r) real[it].id else slots[entries[it - r].key] ?: (INJECT_ID_BASE + it) }
+        val xs = FloatArray(r + entries.size) { if (it < r) real[it].x else entries[it - r].value.x }
+        val ys = FloatArray(r + entries.size) { if (it < r) real[it].y else entries[it - r].value.y }
         try {
             val flags = (if (InjectionPacing.competitive && !sync) InjectionPacing.ASYNC_FLAG else 0) or (if (InjectionPacing.merge) InjectionPacing.MERGE_FLAG else 0)
-            if (s.injectTouch(action or flags, ids, xs, ys, downTime, SystemClock.uptimeMillis())) InjectionResult.Success
+            if (s.injectTouch(act or flags, ids, xs, ys, downTime, SystemClock.uptimeMillis())) InjectionResult.Success
             else InjectionResult.Failed(s.lastError().ifBlank { "Injection rejected by the system (check Developer options > \"USB debugging (Security settings)\" on Xiaomi/HyperOS)" }.also { lastError = it })
         } catch (t: Throwable) {
             lastError = "Shizuku service error: ${t.javaClass.simpleName}: ${t.message}"
             InjectionResult.Failed(lastError)
         }
     }
+
+    /** The user's fingers that are on TEXTRA's controls right now (merge mode only). */
+    private fun realFingers(): List<RealTouches.P> = if (InjectionPacing.merge) RealTouches.snapshot() else emptyList()
 
     private fun indexOf(id: Int) = ptrs.keys.indexOf(id)
 
@@ -228,12 +238,12 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         slots[id] = slot
         ptrs[id] = Ptr(x, y)
         val pointerDown = MotionEvent.ACTION_POINTER_DOWN or (indexOf(id) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        val real = realFingers()
         val r = try {
-            if (ptrs.size > 1) send(pointerDown)
-            else if (!InjectionPacing.merge) send(MotionEvent.ACTION_DOWN)
-            // Merge mode: add the finger to whatever your own fingers are doing (a plain DOWN would restart the gesture and cancel
-            // them). When no finger is on the screen the system refuses that, then a normal DOWN starts the gesture.
-            else send(pointerDown, sync = true).let { if (it is InjectionResult.Success) it else send(MotionEvent.ACTION_DOWN, sync = true) }
+            // POINTER_DOWN needs at least 2 pointers in the event (the system rejects it otherwise). With the user's fingers listed
+            // next to ours it is valid and does NOT restart the gesture, so the joystick / buttons / camera keep working.
+            if (ptrs.size + real.size > 1) send(pointerDown, sync = InjectionPacing.merge, real = real)
+            else send(MotionEvent.ACTION_DOWN, sync = InjectionPacing.merge)
         } catch (t: Throwable) { ptrs.remove(id); slots.remove(id); throw t }
         if (r !is InjectionResult.Success) { ptrs.remove(id); slots.remove(id) }
         return r
@@ -255,10 +265,10 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
     private suspend fun up(id: Int): InjectionResult {
         if (id !in ptrs) return InjectionResult.Failed("Pointer $id is not down")
         val pointerUp = MotionEvent.ACTION_POINTER_UP or (indexOf(id) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        val real = realFingers()
         try {
-            return if (ptrs.size > 1) send(pointerUp)
-            else if (!InjectionPacing.merge) send(MotionEvent.ACTION_UP)
-            else send(pointerUp, sync = true).let { if (it is InjectionResult.Success) it else send(MotionEvent.ACTION_UP, sync = true) }
+            return if (ptrs.size + real.size > 1) send(pointerUp, sync = InjectionPacing.merge, real = real)
+            else send(MotionEvent.ACTION_UP, sync = InjectionPacing.merge)
         } finally { ptrs.remove(id); slots.remove(id) }
     }
 

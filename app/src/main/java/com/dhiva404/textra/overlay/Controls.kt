@@ -69,6 +69,7 @@ class ControlView(ctx: Context, val el: MappingElement, private val cb: ControlC
             }
             return true
         }
+        com.dhiva404.textra.input.RealTouches.track(e, trackedIds)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 activeId = e.getPointerId(0)
@@ -95,7 +96,13 @@ class ControlView(ctx: Context, val el: MappingElement, private val cb: ControlC
         invalidate()
     }
 
-    override fun onDetachedFromWindow() { if (!editMode) finishPress(); super.onDetachedFromWindow() }
+    private val trackedIds = HashSet<Int>()
+
+    override fun onDetachedFromWindow() {
+        if (!editMode) finishPress()
+        com.dhiva404.textra.input.RealTouches.forget(trackedIds); trackedIds.clear()   // never leave a ghost finger behind
+        super.onDetachedFromWindow()
+    }
 
     private fun stickTo(px: Float, py: Float) {
         val radius = min(width, height) / 2f
