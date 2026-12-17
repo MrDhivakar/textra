@@ -1,6 +1,7 @@
 package com.dhiva404.textra.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,7 +51,7 @@ private fun PermissionGate(content: @Composable () -> Unit) {
     LaunchedEffect(Unit) { while (true) { ok = OverlayController.canDraw(ctx); delay(500) } }
     if (ok) { content(); return }
     Box(Modifier.fillMaxSize().background(Bg).navigationBarsPadding().padding(20.dp), contentAlignment = Alignment.BottomCenter) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Panel).padding(26.dp).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Panel).border(1.dp, PanelBorder, RoundedCornerShape(32.dp)).padding(26.dp).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Overlay permission required", fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text("Used to display an overlay on top of other apps; without this permission it won't work properly.", color = TextMuted, fontSize = 16.sp)
             Spacer(Modifier.height(8.dp))
@@ -71,7 +72,7 @@ private fun WriteSettingsGate(content: @Composable () -> Unit) {
     LaunchedEffect(Unit) { while (true) { granted = android.provider.Settings.System.canWrite(ctx); delay(500) } }
     if (granted || skipped) { content(); return }
     Box(Modifier.fillMaxSize().background(Bg).navigationBarsPadding().padding(20.dp), contentAlignment = Alignment.BottomCenter) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Panel).padding(26.dp).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Panel).border(1.dp, PanelBorder, RoundedCornerShape(32.dp)).padding(26.dp).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Modify system settings", fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text("Lets the in-game bar change screen brightness and lock the orientation while you play. Nothing else is changed.", color = TextMuted, fontSize = 16.sp)
             Spacer(Modifier.height(8.dp))
@@ -148,18 +149,19 @@ private fun AppNav() {
 @Composable
 private fun PillNav(current: String?, go: (String) -> Unit, modifier: Modifier) {
     Row(
-        modifier.navigationBarsPadding().padding(bottom = 14.dp).clip(RoundedCornerShape(50)).background(Panel).padding(6.dp),
+        modifier.navigationBarsPadding().padding(bottom = 14.dp).clip(RoundedCornerShape(50)).background(Panel)
+            .border(1.dp, PanelBorder, RoundedCornerShape(50)).padding(6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         tabs.forEach { t ->
             val sel = current == t.route
             Row(
-                Modifier.clip(RoundedCornerShape(50)).background(if (sel) DeepGreen else Color.Transparent)
+                Modifier.clip(RoundedCornerShape(50)).background(if (sel) AccentDeep else Color.Transparent)
                     .clickable { go(t.route) }.padding(horizontal = if (sel) 22.dp else 18.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(t.icon, t.label, tint = Color.White)
-                if (sel) Text(t.label, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color.White)
+                Icon(t.icon, t.label, tint = if (sel) Accent else TextMuted)
+                if (sel) Text(t.label, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Accent)
             }
         }
     }

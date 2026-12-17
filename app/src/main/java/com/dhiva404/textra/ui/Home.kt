@@ -10,7 +10,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -53,9 +56,16 @@ fun HomeScreen(go: (String) -> Unit) {
 
     ScreenScaffold("TEXTRA", banner = true) {
         CreditCard { recharge = true }
+        // Quick actions
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ActionTile(Icons.Default.Edit, "Mapping", Modifier.weight(1f)) { go("mapping") }
+            ActionTile(Icons.Default.PlayArrow, "Auto tap", Modifier.weight(1f)) { go("autotap") }
+            ActionTile(Icons.Default.Build, "Tools", Modifier.weight(1f)) { go("tools") }
+            ActionTile(Icons.Default.Star, "Crosshair", Modifier.weight(1f)) { go("crosshair") }
+        }
         // Library
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("GAME LIBRARY", Modifier.weight(1f), color = TextMuted, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("GAME LIBRARY", Modifier.weight(1f), color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
             Surface(shape = RoundedCornerShape(50), color = Panel, modifier = Modifier.clickable { go("add_game") }) {
                 Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Add, null); Text("Add Game", fontWeight = FontWeight.Bold)

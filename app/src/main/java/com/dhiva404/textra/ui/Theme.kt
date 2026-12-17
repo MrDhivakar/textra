@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -41,20 +42,26 @@ import com.google.android.gms.ads.AdView
 import kotlin.math.cos
 import kotlin.math.sin
 
-val Mint = Color(0xFF21F0A8)
-val MintSoft = Color(0xFF7FE8C6)
-val DeepGreen = Color(0xFF1B5E4B)
-val Bg = Color(0xFF0A0E0F)
-val Panel = Color(0xFF1A2123)
-val PanelDark = Color(0xFF111718)
-val TextMuted = Color(0xFF8E9A9B)
-// Kept so the Studio canvas code keeps compiling (colours re-pointed to the mint palette).
-val Cyan = Mint
-val Violet = Color(0xFFFFC857)
+// TEXTRA brand palette: ink-navy surfaces, electric-cyan accent, indigo secondary (professional dark theme).
+val Accent = Color(0xFF22D3EE)
+val AccentSoft = Color(0xFF7DD3FC)
+val AccentDeep = Color(0xFF12324B)      // selected chips / tiles
+val Indigo = Color(0xFF818CF8)
+val Bg = Color(0xFF080C14)
+val Panel = Color(0xFF111927)
+val PanelDark = Color(0xFF0C121D)
+val PanelBorder = Color(0xFF1E2A3F)
+val TextMuted = Color(0xFF8A97AD)
+// Legacy names kept so every existing screen keeps compiling; they now point at the new palette.
+val Mint = Accent
+val MintSoft = AccentSoft
+val DeepGreen = AccentDeep
+val Cyan = Accent
+val Violet = Indigo
 
 data class ThemeDef(val id: String, val name: String, val primary: Color, val secondary: Color, val pro: Boolean)
 val Themes = listOf(
-    ThemeDef("default", "TEXTRA Mint", Mint, MintSoft, false),
+    ThemeDef("default", "TEXTRA Cyan", Accent, Indigo, false),
     ThemeDef("ember", "Ember", Color(0xFFFF9F43), Color(0xFFFF4D6D), true),
     ThemeDef("aurora", "Aurora", Color(0xFF2EE6A6), Color(0xFF38BDF8), true),
     ThemeDef("crimson", "Crimson", Color(0xFFFF4D8D), Color(0xFF9B5CFF), true),
@@ -66,7 +73,7 @@ fun TextraTheme(themeId: String = "default", content: @Composable () -> Unit) {
     val scheme = darkColorScheme(
         primary = t.primary, secondary = t.secondary, background = Bg, surface = Panel,
         onPrimary = Color.Black, onSecondary = Color.Black, onBackground = Color.White, onSurface = Color.White,
-        surfaceVariant = Panel, surfaceContainer = Panel, surfaceContainerHigh = Panel, error = Color(0xFFFF6B6B),
+        surfaceVariant = Panel, surfaceContainer = Panel, surfaceContainerHigh = Panel, outline = PanelBorder, error = Color(0xFFFF6B6B),
     )
     MaterialTheme(colorScheme = scheme, content = content)
 }
@@ -78,8 +85,8 @@ fun Context.app() = applicationContext as TextraApp
 
 @Composable
 fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(26.dp)
-    Box(modifier.fillMaxWidth().clip(shape).background(Panel)) {
+    val shape = RoundedCornerShape(22.dp)
+    Box(modifier.fillMaxWidth().clip(shape).background(Panel).border(1.dp, PanelBorder, shape)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
@@ -98,7 +105,7 @@ fun ScreenScaffold(title: String, onBack: (() -> Unit)? = null, banner: Boolean 
     }
 }
 
-/** Logo + "By Dhiva 404" + live connection chip (same layout as the reference app's top bar). */
+/** Logo + TEXTRA wordmark + "by Dhiva 404" + live connection chip. */
 @Composable
 fun BrandHeader() {
     val app = appOf()
@@ -106,10 +113,17 @@ fun BrandHeader() {
     LaunchedEffect(Unit) { while (true) { on = app.engine.anyAvailable(); kotlinx.coroutines.delay(1000) } }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         TextraLogo(44.dp)
-        Text("By DHIVA", Modifier.weight(1f).clickable { }, color = TextMuted, fontSize = 16.sp)
-        Surface(shape = RoundedCornerShape(50), color = if (on) Color(0xFF167050) else Color(0xFF3A2A2A)) {
-            Text(if (on) "ACTIVE" else "NOT ACTIVE", Modifier.padding(horizontal = 18.dp, vertical = 8.dp), fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                color = if (on) Color.White else Color(0xFFFFA8A8))
+        Column(Modifier.weight(1f)) {
+            Text("TEXTRA", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
+            Text("by Dhiva 404", color = TextMuted, fontSize = 12.sp)
+        }
+        val chip = if (on) Color(0xFF0F3D33) else Color(0xFF3A2430)
+        val dot = if (on) Color(0xFF34D399) else Color(0xFFFB7185)
+        Surface(shape = RoundedCornerShape(50), color = chip) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(8.dp).background(dot, RoundedCornerShape(4.dp)))
+                Text(if (on) "ACTIVE" else "NOT ACTIVE", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (on) Color(0xFFA7F3D0) else Color(0xFFFECDD3))
+            }
         }
     }
 }
@@ -121,10 +135,10 @@ fun BrandHeader() {
 fun GradientButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Box(
-        modifier.clip(shape).background(if (enabled) MaterialTheme.colorScheme.primary else Color(0xFF2A3335))
+        modifier.clip(shape).background(if (enabled) MaterialTheme.colorScheme.primary else Color(0xFF243044))
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 24.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = if (enabled) Color.Black else Color(0xFF7A8788), fontWeight = FontWeight.Bold, fontSize = 17.sp) }
+    ) { Text(text, color = if (enabled) Color.Black else Color(0xFF7585A0), fontWeight = FontWeight.Bold, fontSize = 17.sp) }
 }
 
 /** Square quick-action tile with an icon (Home dashboard). */
@@ -142,7 +156,7 @@ fun ActionTile(icon: ImageVector, label: String, modifier: Modifier = Modifier, 
 @Composable
 fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(16.dp)
-    Column(modifier.clip(shape).background(DeepGreen.copy(alpha = 0.55f)).padding(12.dp)) {
+    Column(modifier.clip(shape).background(AccentDeep).padding(12.dp)) {
         Text(value, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
         Text(label, fontSize = 11.sp, color = TextMuted)
     }
@@ -222,12 +236,12 @@ fun BannerAd() {
     })
 }
 
-/** Original TEXTRA mark drawn in Compose (hex frame + T + node). */
+/** TEXTRA mark (same geometry as the launcher icon): rounded hexagon, bold "T" and a touch-point with ripple. */
 @Composable
 fun TextraLogo(size: Dp = 48.dp) {
-    val a = MaterialTheme.colorScheme.primary; val b = MaterialTheme.colorScheme.secondary
     Canvas(Modifier.size(size)) {
-        val s = this.size.minDimension; val c = Offset(s / 2, s / 2); val r = s * 0.46f
+        val s = this.size.minDimension; val u = s / 108f
+        val c = Offset(54f * u, 54f * u); val r = 28f * u
         val hex = Path().apply {
             for (i in 0..5) {
                 val ang = Math.toRadians(-90.0 + 60 * i)
@@ -236,19 +250,20 @@ fun TextraLogo(size: Dp = 48.dp) {
             }
             close()
         }
-        val brush = Brush.linearGradient(listOf(a, DeepGreen.copy(alpha = 1f).let { Color(0xFF0FB07A) }), Offset(0f, 0f), Offset(s, s))
-        // two outer ring segments = "touch ripple"
-        val ring = Stroke(width = s * 0.035f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        drawArc(a.copy(alpha = 0.55f), -40f, 80f, false, Offset(s * 0.02f, s * 0.02f), androidx.compose.ui.geometry.Size(s * 0.96f, s * 0.96f), style = ring)
-        drawArc(a.copy(alpha = 0.55f), 140f, 80f, false, Offset(s * 0.02f, s * 0.02f), androidx.compose.ui.geometry.Size(s * 0.96f, s * 0.96f), style = ring)
-        drawPath(hex, brush, style = Stroke(width = s * 0.06f))
-        val t = Path().apply {
-            moveTo(s * .30f, s * .32f); lineTo(s * .70f, s * .32f); lineTo(s * .70f, s * .43f)
-            lineTo(s * .55f, s * .43f); lineTo(s * .55f, s * .70f); lineTo(s * .45f, s * .70f)
-            lineTo(s * .45f, s * .43f); lineTo(s * .30f, s * .43f); close()
+        // Drawn in the 108-unit launcher space, then fitted: the hexagon fills ~52% of it, so scale up to fill the canvas.
+        val k = 1.7f
+        withTransform({ scale(k, k, c) }) {
+            drawPath(hex, Brush.verticalGradient(listOf(Color(0xFF0F1B2E), Color(0xFF16233B)), 26f * u, 82f * u))
+            drawPath(hex, Brush.linearGradient(listOf(Accent, Indigo), Offset(30f * u, 26f * u), Offset(78f * u, 82f * u)),
+                style = Stroke(width = 3.2f * u, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            val t = Path().apply {
+                moveTo(40f * u, 38f * u); lineTo(68f * u, 38f * u); lineTo(68f * u, 45f * u); lineTo(57.5f * u, 45f * u)
+                lineTo(57.5f * u, 60f * u); lineTo(50.5f * u, 60f * u); lineTo(50.5f * u, 45f * u); lineTo(40f * u, 45f * u); close()
+            }
+            drawPath(t, Brush.linearGradient(listOf(Color.White, Color(0xFFBAE6FD)), Offset(40f * u, 38f * u), Offset(68f * u, 60f * u)))
+            drawCircle(Accent, 3.2f * u, Offset(54f * u, 67f * u))
+            drawCircle(Accent.copy(alpha = 0.55f), 6.2f * u, Offset(54f * u, 67f * u), style = Stroke(1.4f * u))
         }
-        drawPath(t, brush)
-        drawCircle(b, s * 0.035f, Offset(s / 2, s * 0.79f))
     }
 }
 

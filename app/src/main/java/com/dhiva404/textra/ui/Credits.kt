@@ -55,7 +55,7 @@ fun CreditCard(onAdd: () -> Unit) {
                 }
             }
             Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
-                Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)).background(Color(0xFF2A3335)))
+                Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)).background(Color(0xFF243044)))
                 Box(Modifier.fillMaxWidth(((s.credits.toFloat() / Credits.MAX).coerceIn(0.03f, 1f))).height(10.dp).clip(RoundedCornerShape(50)).background(Mint))
             }
         }
@@ -90,7 +90,7 @@ fun RechargeDialog(onDismiss: () -> Unit) {
                 if (!shown) msg = "No ad is ready yet. You can wait ${Credits.WAIT_SECONDS} seconds instead."
             }
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).border(2.dp, Color(0xFF3A4547), RoundedCornerShape(50))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).border(2.dp, Color(0xFF2F3E57), RoundedCornerShape(50))
                     .clickable(enabled = wait < 0) { wait = Credits.WAIT_SECONDS }.padding(vertical = 16.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(if (wait < 0) "Wait ${Credits.WAIT_SECONDS} seconds (+${Credits.RECHARGE} Credit)" else "Please wait…  ${wait}s", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (wait < 0) Color.White else TextMuted) }
@@ -107,15 +107,15 @@ fun PlayModeCards(selected: PlayMode, premium: Boolean, onPick: (PlayMode) -> Un
         PlayMode.values().forEach { m ->
             val on = m == selected
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(26.dp)).background(if (on) Color(0xFF173A31) else Panel)
+                Modifier.weight(1f).clip(RoundedCornerShape(26.dp)).background(if (on) Color(0xFF12324B) else Panel)
                     .border(if (on) 2.dp else 0.dp, if (on) DeepGreen else Color.Transparent, RoundedCornerShape(26.dp))
                     .clickable { onPick(m) }.padding(vertical = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(Modifier.size(64.dp).clip(CircleShape).background(if (on) Mint else Color.Transparent).border(3.dp, if (on) Mint else Color(0xFF6C7778), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(if (m == PlayMode.COMPETITIVE) Icons.Default.Star else Icons.Default.PlayArrow, null, tint = if (on) Color.Black else Color(0xFF9AA8A9), modifier = Modifier.size(34.dp))
+                Box(Modifier.size(64.dp).clip(CircleShape).background(if (on) Mint else Color.Transparent).border(3.dp, if (on) Mint else Color(0xFF6B7A93), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(if (m == PlayMode.COMPETITIVE) Icons.Default.Star else Icons.Default.PlayArrow, null, tint = if (on) Color.Black else Color(0xFF9AA8BD), modifier = Modifier.size(34.dp))
                 }
-                Text(m.label, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else Color(0xFFB0BDBE))
+                Text(m.label, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else Color(0xFFB4C0D4))
                 Surface(shape = RoundedCornerShape(50), color = Mint) {
                     Text(if (premium) "Unlimited" else "${m.costPerMinute} Credits", Modifier.padding(horizontal = 14.dp, vertical = 4.dp), color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }

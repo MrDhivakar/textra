@@ -40,14 +40,20 @@ fun SplashScreen(onDone: (onboardingDone: Boolean) -> Unit) {
         delay(300)
         onDone(app.settings.current().onboardingDone)
     }
-    Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.alpha(a.value).scale(0.8f + 0.2f * a.value)) {
-            TextraLogo(112.dp)
-            Spacer(Modifier.height(16.dp))
-            Text("TEXTRA", fontSize = 34.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary, letterSpacing = 6.sp)
-            Text("Ultimate Gaming Control Center", color = MaterialTheme.colorScheme.secondary, fontSize = 13.sp)
+    Box(Modifier.fillMaxSize().background(Bg), Alignment.Center) {
+        // soft brand glow behind the mark
+        Canvas(Modifier.size(340.dp).alpha(a.value)) {
+            drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Accent.copy(alpha = 0.22f), Color.Transparent)))
         }
-        Text("by Dhiva 404", Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp), color = Color(0xFF9FB3C8), fontSize = 12.sp)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.alpha(a.value).scale(0.85f + 0.15f * a.value)) {
+            TextraLogo(120.dp)
+            Spacer(Modifier.height(22.dp))
+            Text("TEXTRA", fontSize = 36.sp, fontWeight = FontWeight.Black, letterSpacing = 8.sp,
+                style = androidx.compose.ui.text.TextStyle(brush = androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.White, Accent, Indigo))))
+            Spacer(Modifier.height(6.dp))
+            Text("ULTIMATE GAMING CONTROL CENTER", color = TextMuted, fontSize = 11.sp, letterSpacing = 2.sp)
+        }
+        Text("by Dhiva 404", Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp).alpha(a.value), color = TextMuted, fontSize = 12.sp, letterSpacing = 1.sp)
     }
 }
 

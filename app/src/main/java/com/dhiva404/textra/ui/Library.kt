@@ -156,7 +156,7 @@ fun SlideToStart(label: String, onDone: () -> Unit) {
     var x by remember { mutableFloatStateOf(0f) }
     val shape = RoundedCornerShape(50)
     Box(
-        Modifier.fillMaxWidth().height(70.dp).clip(shape).border(2.dp, Color(0xFF3A4547), shape).onSizeChanged { width = it.width.toFloat() },
+        Modifier.fillMaxWidth().height(70.dp).clip(shape).border(2.dp, Color(0xFF2F3E57), shape).onSizeChanged { width = it.width.toFloat() },
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(label, Modifier.align(Alignment.Center), color = TextMuted, fontSize = 17.sp)

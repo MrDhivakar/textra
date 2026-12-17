@@ -84,6 +84,9 @@ android {
 }
 
 dependencies {
+    // Compile-time stubs for hidden framework classes (InputChannel, InputEventReceiver) used by InputService. compileOnly: not packaged,
+    // the real framework classes are used at runtime (the service runs in the Shizuku shell process).
+    compileOnly(files("libs/hidden-api-stubs.jar"))
     val composeBom = platform("androidx.compose:compose-bom:2024.09.00")
     implementation(composeBom)
     implementation("androidx.core:core-ktx:1.13.1")
