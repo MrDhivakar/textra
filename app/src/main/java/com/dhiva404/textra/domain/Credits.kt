@@ -20,11 +20,12 @@ enum class PlayMode(val label: String, val costPerMinute: Int, val hint: String)
 object InjectionPacing {
     @Volatile var competitive = false
     /**
-     * Merge mode (default): injected fingers are sent on the REAL touchscreen device with their own pointer ids, and are added
-     * / removed with POINTER_DOWN / POINTER_UP. Android lets only one touch device be active at a time: a finger injected on a
-     * separate device cancelled YOUR fingers on the game (its joystick, buttons, camera) every time a tap started.
+     * Merge mode (OFF by default): injected fingers are sent on the REAL touchscreen device, mixed into the user's own pointer
+     * set. Measured on a Redmi / HyperOS Android 15 phone with Free Fire: the system's input verifier then reports
+     * "Inconsistent event ... reset verifier" (the user's own MOVE events do not contain our pointer) and the game channel
+     * "dropping inconsistent event", which froze the game's joystick. OFF = TEXTRA's taps are their own touch stream.
      */
-    @Volatile var merge = true
+    @Volatile var merge = false
     const val ASYNC_FLAG = 0x10000
     const val MERGE_FLAG = 0x20000
 }

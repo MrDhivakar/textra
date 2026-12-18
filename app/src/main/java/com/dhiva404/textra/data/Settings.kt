@@ -39,7 +39,7 @@ data class AppSettings(
     /** The user pressed Disconnect in Activation: TEXTRA must not reconnect by itself until they press Start again. */
     val activationOff: Boolean = false,
     /** Inject touches on the real touchscreen device so the player's own fingers keep working. */
-    val mergeTouch: Boolean = true,
+    val mergeTouch: Boolean = false,
 )
 
 class SettingsRepository(private val ctx: Context) {
@@ -70,7 +70,7 @@ class SettingsRepository(private val ctx: Context) {
         val clones = stringPreferencesKey("clones_json")
         val buttonColor = intPreferencesKey("button_color")
         val activationOff = booleanPreferencesKey("activation_off")
-        val mergeTouch = booleanPreferencesKey("merge_touch")
+        val mergeTouch = booleanPreferencesKey("merge_touch_v2")
     }
 
     val flow: Flow<AppSettings> = ctx.store.data.map { p ->
@@ -100,7 +100,7 @@ class SettingsRepository(private val ctx: Context) {
             userId = p[K.userId] ?: "",
             buttonColor = p[K.buttonColor] ?: ButtonColors.MINT,
             activationOff = p[K.activationOff] ?: false,
-            mergeTouch = p[K.mergeTouch] ?: true,
+            mergeTouch = p[K.mergeTouch] ?: false,
         )
     }
 

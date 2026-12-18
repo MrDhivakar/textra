@@ -248,6 +248,7 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         // (that made it treat our tap and your own finger as one finger: the other finger stopped working until the tap ended).
         val slot = (INJECT_ID_BASE until MAX_SLOT).firstOrNull { it !in slots.values } ?: return InjectionResult.Unsupported("No free pointer slot")
         slots[id] = slot
+        if (ptrs.isEmpty()) downTime = SystemClock.uptimeMillis()   // start of OUR gesture; was never set (events carried downTime=0)
         ptrs[id] = Ptr(x, y)
         val pointerDown = MotionEvent.ACTION_POINTER_DOWN or (indexOf(id) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
         val real = realFingers()
