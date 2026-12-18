@@ -39,6 +39,7 @@ object PipeMain {
                     "P" -> svc.servicePid().toString()
                     "G" -> if (svc.setSystemSetting(dec(p[1]), p[2].toInt())) "1" else "0"
                     "M" -> svc.monitorReport()
+                    "L" -> svc.inputLog()
                     "C" -> svc.cpuStat()
                     "R" -> svc.cleanRam()
                     "X" -> if (svc.forceStop(dec(p[1]))) "1" else "0"
@@ -135,6 +136,7 @@ class PipeInputService(private val proc: Process) : IInputService {
     override fun setSystemSetting(key: String, value: Int): Boolean = call("G\t${enc(key)}\t$value") == "1"
     fun cpuStat(): String = call("C")
     fun monitorReport(): String = call("M")
+    fun inputLog(): String = call("L")
     fun cleanRam(): String = call("R")
     fun forceStop(pkg: String): Boolean = call("X\t${enc(pkg)}") == "1"
     fun cloneOp(op: String, user: Int, arg: String): String = call("K\t$op\t$user\t${enc(arg)}")

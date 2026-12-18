@@ -143,6 +143,12 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         try { s.monitorReport() } catch (t: Throwable) { "unknown (${t.message})" }
     }
 
+    /** Debug capture: recent injected events + Android's input dispatcher lines (see InputService.inputLog). */
+    suspend fun inputLog(): String = withContext(Dispatchers.IO) {
+        val s = slow() ?: return@withContext "service not connected"
+        try { s.inputLog() } catch (t: Throwable) { "capture failed: ${t.message}" }
+    }
+
     /** Aggregate CPU jiffies line of /proc/stat, "" when unknown. */
     suspend fun cpuStat(): String = withContext(Dispatchers.IO) {
         val s = slow() ?: return@withContext ""
@@ -341,7 +347,8 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
 
     override suspend fun cancelAll() {
         mutex.withLock {
-            if (ptrs.isNotEmpty()) send(MotionEvent.ACTION_CANCEL)
+            if (InjectionPacing.merge) { for (id in ptrs.keys.toList()) runCatching { up(id) } }   // CANCEL would also cancel the user's fingers
+            else if (ptrs.isNotEmpty()) send(MotionEvent.ACTION_CANCEL)
             ptrs.clear(); slots.clear(); pendingMoves.clear()
         }
     }

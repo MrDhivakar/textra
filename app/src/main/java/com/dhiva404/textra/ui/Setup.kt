@@ -150,6 +150,20 @@ fun InputStatusScreen(onBack: () -> Unit, go: (String) -> Unit) {
             Text(monitor, fontSize = 13.sp(), color = if (okMon) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
         }
         GlassCard {
+            SectionTitle("Capture input log")
+            Muted("For the joystick problem: 1) press Capture to clear nothing, 2) play with the repeat button + joystick for ~10 s, 3) come back here and press Capture, then Copy and send me the text.")
+            var logText by remember { mutableStateOf("") }
+            val ctxLog = androidx.compose.ui.platform.LocalContext.current
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { scope.launch { logText = "capturing..."; logText = app.engine.shizuku.inputLog() } }) { Text("Capture") }
+                OutlinedButton(enabled = logText.length > 20, onClick = {
+                    val cm = ctxLog.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("TEXTRA input log", logText))
+                }) { Text("Copy") }
+            }
+            if (logText.isNotEmpty()) Text(logText.take(6000), fontSize = 10.sp(), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = TextMuted)
+        }
+        GlassCard {
             SectionTitle("Test injection")
             Muted("Starts after 3 seconds so you can switch to another app. Results below come straight from the backend; failures are shown as failures.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -144,6 +144,23 @@ class InputService : IInputService.Stub() {
     private val realPtrs = java.util.concurrent.ConcurrentHashMap<Int, FloatArray>()
     @Volatile var monitorStatus: String = "not started"; private set
 
+    private val trace = java.util.ArrayDeque<String>()
+    private var moveCount = 0
+    private fun note(line: String) = synchronized(trace) { if (trace.size >= 60) trace.removeFirst(); trace.addLast(line) }
+    private fun actionName(a: Int) = when (a and MotionEvent.ACTION_MASK) {
+        0 -> "DOWN"; 1 -> "UP"; 2 -> "MOVE"; 3 -> "CANCEL"; 5 -> "POINTER_DOWN"; 6 -> "POINTER_UP"; else -> "ACTION_$a" }
+
+    /** What TEXTRA injected lately (newest last) + the Android input-dispatcher lines that mention cancel / drop / reject. */
+    fun inputLog(): String = try {
+        val ours = synchronized(trace) { trace.joinToString("\n") }
+        val raw = run(8, "logcat", "-d", "-v", "threadtime", "-t", "6000")
+        val tag = Regex("InputDispatcher|InputReader|InputTransport|InputManager|ViewRootImpl|WindowManager")
+        val what = Regex("(?i)cancel|drop|inconsistent|reject|inject|obscur|untrusted|different device|new gesture|stream|invalid|pointer")
+        val keep = raw.lineSequence().filter { tag.containsMatchIn(it) && what.containsMatchIn(it) }.toList().takeLast(70)
+        "== TEXTRA injected events (newest last) ==\n$ours\n\n== Android input log ==\n" +
+            (if (keep.isEmpty()) "(no matching lines)" else keep.joinToString("\n") { it.take(220) })
+    } catch (t: Throwable) { "log capture failed: ${t.javaClass.simpleName}: ${t.message}" }
+
     /** One line for the Input status screen: monitor state and how many real fingers it currently sees. */
     fun monitorReport(): String = "$monitorStatus | real fingers seen now: ${realPtrs.size} | frames seen: $monitorEvents | rot=$rot screen=${natW.toInt()}x${natH.toInt()} $displayNote"
     @Volatile private var monitorEvents = 0L
@@ -369,7 +386,7 @@ class InputService : IInputService.Stub() {
                     (if (isDown) MotionEvent.ACTION_POINTER_DOWN else MotionEvent.ACTION_POINTER_UP) or ((rc + ourIdx.coerceAtLeast(0)) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
                 else if (isDown) MotionEvent.ACTION_DOWN else MotionEvent.ACTION_UP
                 ids = nIds; xs = nxs; ys = nys
-            } else {
+            } else if (masked == MotionEvent.ACTION_MOVE) {
                 // MOVE: same rule as DOWN / UP. An event that lists only our pointer while the user's fingers are down does not match
                 // what the system tracks for this device, so the user's gesture (joystick, camera) could be cancelled. List the real
                 // fingers (latest known positions from the monitor) first, ours after them.
@@ -393,6 +410,8 @@ class InputService : IInputService.Stub() {
             // repeat-tap cannot build up a huge backlog that freezes the joystick and the other buttons.
             val r = fn.invoke(m, ev, if (competitive || action == MotionEvent.ACTION_MOVE) 0 else 1)
             val ok = (r as? Boolean) ?: true
+            if (action != MotionEvent.ACTION_MOVE) note("${SystemClock.uptimeMillis() % 100000} ${actionName(action)} ids=${ids.joinToString(",")} real=${realPtrs.keys.sorted().joinToString(",")} merge=$merge ok=$ok")
+            else if (++moveCount % 50 == 0) note("${SystemClock.uptimeMillis() % 100000} MOVE x50 (ours) ids=${ids.joinToString(",")}")
             error = if (ok) "" else "InputDispatcher rejected the event (action=$action, pointers=$n, ids=${ids.joinToString()})"
             ok
         } catch (t: Throwable) {
