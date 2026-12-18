@@ -150,15 +150,29 @@ class InputService : IInputService.Stub() {
     private fun actionName(a: Int) = when (a and MotionEvent.ACTION_MASK) {
         0 -> "DOWN"; 1 -> "UP"; 2 -> "MOVE"; 3 -> "CANCEL"; 5 -> "POINTER_DOWN"; 6 -> "POINTER_UP"; else -> "ACTION_$a" }
 
-    /** What TEXTRA injected lately (newest last) + the Android input-dispatcher lines that mention cancel / drop / reject. */
+    /**
+     * What TEXTRA injected lately (newest last) + what other apps' windows actually RECEIVED: Xiaomi logs every touch event of every
+     * window as "MIUIInput: [MotionEvent] ViewRootImpl windowName '<app>/..', { action=.., id[0]=.., pointerCount=.. }", so the game's own
+     * view of our taps and of the joystick finger is in the log. MOVE lines are skipped (flood), TEXTRA's own window is skipped.
+     */
     fun inputLog(): String = try {
         val ours = synchronized(trace) { trace.joinToString("\n") }
-        val raw = run(8, "logcat", "-d", "-v", "threadtime", "-t", "6000")
-        val tag = Regex("InputDispatcher|InputReader|InputTransport|InputManager|ViewRootImpl|WindowManager")
-        val what = Regex("(?i)cancel|drop|inconsistent|reject|inject|obscur|untrusted|different device|new gesture|stream|invalid|pointer")
-        val keep = raw.lineSequence().filter { tag.containsMatchIn(it) && what.containsMatchIn(it) }.toList().takeLast(70)
-        "== TEXTRA injected events (newest last) ==\n$ours\n\n== Android input log ==\n" +
-            (if (keep.isEmpty()) "(no matching lines)" else keep.joinToString("\n") { it.take(220) })
+        val game = java.util.ArrayDeque<String>(); val disp = java.util.ArrayDeque<String>()
+        val what = Regex("(?i)cancel|drop|inconsistent|reject|obscur|untrusted|different device|new gesture")
+        val p = ProcessBuilder("logcat", "-d", "-v", "threadtime", "-s", "MIUIInput", "InputDispatcher", "InputReader", "InputTransport")
+            .redirectErrorStream(true).start()
+        p.inputStream.bufferedReader().useLines { lines ->
+            for (l in lines) {
+                if (l.contains("MIUIInput")) {
+                    if (l.contains("com.dhiva404.textra") || l.contains("ACTION_MOVE") || l.contains("ACTION_HOVER")) continue
+                    if (game.size >= 70) game.removeFirst(); game.addLast(l.substringAfter("MIUIInput: ").replace("[MotionEvent] ViewRootImpl windowName ", "").take(300).let { l.take(18) + " " + it })
+                } else if (what.containsMatchIn(l)) { if (disp.size >= 40) disp.removeFirst(); disp.addLast(l.take(240)) }
+            }
+        }
+        p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+        "== TEXTRA injected events (newest last; empty = nothing was injected since the service started) ==\n$ours\n\n" +
+            "== Touches received by other apps' windows (no MOVE) ==\n" + (if (game.isEmpty()) "(none)" else game.joinToString("\n")) + "\n\n" +
+            "== Dispatcher cancel/drop lines ==\n" + (if (disp.isEmpty()) "(none)" else disp.joinToString("\n"))
     } catch (t: Throwable) { "log capture failed: ${t.javaClass.simpleName}: ${t.message}" }
 
     /** One line for the Input status screen: monitor state and how many real fingers it currently sees. */

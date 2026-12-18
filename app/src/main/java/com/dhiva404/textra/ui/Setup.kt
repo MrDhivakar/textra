@@ -151,7 +151,7 @@ fun InputStatusScreen(onBack: () -> Unit, go: (String) -> Unit) {
         }
         GlassCard {
             SectionTitle("Capture input log")
-            Muted("For the joystick problem: 1) press Capture to clear nothing, 2) play with the repeat button + joystick for ~10 s, 3) come back here and press Capture, then Copy and send me the text.")
+            Muted("For the joystick problem: 1) open the game, hold the repeat button and move the joystick until it cuts (about 10 s), 2) come back here at once, 3) press Capture, then Copy and send me the text. The first list must NOT be empty.")
             var logText by remember { mutableStateOf("") }
             val ctxLog = androidx.compose.ui.platform.LocalContext.current
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -161,7 +161,7 @@ fun InputStatusScreen(onBack: () -> Unit, go: (String) -> Unit) {
                     cm.setPrimaryClip(android.content.ClipData.newPlainText("TEXTRA input log", logText))
                 }) { Text("Copy") }
             }
-            if (logText.isNotEmpty()) Text(logText.take(6000), fontSize = 10.sp(), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = TextMuted)
+            if (logText.isNotEmpty()) Text(logText.take(9000), fontSize = 10.sp(), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = TextMuted)
         }
         GlassCard {
             SectionTitle("Test injection")
