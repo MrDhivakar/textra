@@ -26,6 +26,12 @@ object InjectionPacing {
      * "dropping inconsistent event", which froze the game's joystick. OFF = TEXTRA's taps are their own touch stream.
      */
     @Volatile var merge = false
+    /**
+     * Anchor finger (ON by default): one injected finger stays parked in the screen corner while the game is played, so every
+     * later TEXTRA tap is a POINTER_DOWN / POINTER_UP inside an already running stream. A lone ACTION_DOWN makes many games
+     * (Unity / Free Fire) forget the fingers they already track, which is what froze the joystick.
+     */
+    @Volatile var anchor = true
     const val ASYNC_FLAG = 0x10000
     const val MERGE_FLAG = 0x20000
 }

@@ -118,6 +118,7 @@ class OverlayService : Service(), ControlCallbacks {
         settings = app.settings.current()
         InjectionPacing.competitive = settings.playMode == PlayMode.COMPETITIVE
         InjectionPacing.merge = settings.mergeTouch
+        InjectionPacing.anchor = settings.anchorTouch
         loaded = if (profileId > 0) loadProfile(profileId) else null
         loadRuntime()
         userWantsMapping = loaded != null
@@ -196,6 +197,7 @@ class OverlayService : Service(), ControlCallbacks {
         settings = s
         InjectionPacing.competitive = s.playMode == PlayMode.COMPETITIVE
         InjectionPacing.merge = s.mergeTouch
+        InjectionPacing.anchor = s.anchorTouch
         val edgeChanged = s.gameBarEnabled != prev.gameBarEnabled || s.gameBarRight != prev.gameBarRight
         if (layoutChanged) rebuild() else updateCrosshair()
         if (edgeChanged) { edgeHandle?.let { runCatching { wm.removeView(it) } }; edgeHandle = null; edgeParams = null; updateEdgeHandle() }
@@ -238,6 +240,8 @@ class OverlayService : Service(), ControlCallbacks {
                 else -> "Mapping OFF"
             }
             dockStatus?.text = status
+            // anchor finger: parked while a game is played with mapping on, lifted otherwise
+            if (InjectionPacing.anchor && userWantsMapping && inGame) app.engine.shizuku.ensureAnchor() else app.engine.shizuku.releaseAnchor()
             updateHud()
             if (hud != null && hudTick++ % 2 == 0) hud?.text = hudText()
             refreshScripts()
@@ -668,6 +672,7 @@ class OverlayService : Service(), ControlCallbacks {
 
     override fun onDestroy() {
         app.scriptRunner.stop()
+        app.appScope.launch { app.engine.shizuku.releaseAnchor() }   // never leave the parked finger behind
         recorderView?.let { runCatching { wm.removeView(it) } }; recorderView = null; AutomationController._recording.value = false
         app.runtime.stop(); app.runtime.load(null)
         controlViews.keys.forEach { runCatching { wm.removeView(it) } }; controlViews.clear()
