@@ -63,8 +63,8 @@ private fun PlanCard(title: String, price: String, features: List<String>, butto
         Spacer(Modifier.height(14.dp))
         features.forEach {
             Row(Modifier.padding(vertical = 7.dp, horizontal = 6.dp), verticalAlignment = Alignment.Top) {
-                Text("●", color = Color(0xFFB4C0D4), fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp, end = 18.dp))
-                Text(it, fontSize = 18.sp, color = Color(0xFFB4C0D4))
+                Text("●", color = TextSoft, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp, end = 18.dp))
+                Text(it, fontSize = 18.sp, color = TextSoft)
             }
         }
         if (button != null) {

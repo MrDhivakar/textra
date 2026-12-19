@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +38,8 @@ fun TextraRoot() {
     val s by rememberSettings()
     val ent by rememberEntitlement()
     val theme = Themes.firstOrNull { it.id == s.themeId }?.takeIf { !it.pro || ent.isPro }?.id ?: "default"
+    val accent = (Themes.firstOrNull { it.id == theme } ?: Themes[0]).primary.toArgb()
+    SideEffect { com.dhiva404.textra.overlay.Brand.accent = accent }
     TextraTheme(theme) { Surface(Modifier.fillMaxSize(), color = Bg) { PermissionGate { WriteSettingsGate { AppNav() } } } }
 }
 

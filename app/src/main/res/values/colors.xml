@@ -1,5 +1,5 @@
 <resources>
-    <color name="textra_black">#FF080C14</color>
+    <color name="textra_bg">#FF080C14</color>
     <color name="ic_launcher_background">#FF080C14</color>
     <color name="textra_accent">#FF22D3EE</color>
 </resources>

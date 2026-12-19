@@ -124,3 +124,7 @@ CI: `.github/workflows/android-build.yml` (push, PR, manual) → uploads the deb
 * **In-game keymap editor:** + Tap / Repeat / Double / Hold / Multi / Joystick, drag Trigger and Target circles, tap type tabs, tap duration / interval / delay sliders. Free: duration 30-200 ms, interval 50-500 ms. PRO: 1-1000 ms.
 * **Modify system settings** permission (optional) for the brightness slider and orientation lock; shown in Settings > Activation.
 * Per-button `tapDurationMs` (Room v3 migration, JSON export/import).
+
+## Design tokens (v35)
+All UI colours come from `ui/Theme.kt` (Bg, Panel, PanelBorder, AccentDeep/AccentHi, TextMuted/TextSoft, Success/Danger + their Bg, Disabled).
+View-based overlays read the active theme colour from `overlay/Brand.kt` (set by `TextraRoot`). Do not add new hex literals in screens.

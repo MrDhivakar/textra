@@ -13,7 +13,7 @@ data class CrosshairConfig(
     val sizeDp: Int = 24,
     val thicknessDp: Int = 2,
     val gapDp: Int = 4,
-    val colorArgb: Int = 0xFF00E5FF.toInt(),
+    val colorArgb: Int = 0xFF22D3EE.toInt(),
     val opacity: Float = 0.9f,
     val x: Float = 0.5f,
     val y: Float = 0.5f,
@@ -27,7 +27,7 @@ data class CrosshairConfig(
         fun fromJson(o: JSONObject): CrosshairConfig = CrosshairConfig(
             shape = runCatching { CrosshairShape.valueOf(o.getString("shape")) }.getOrDefault(CrosshairShape.CROSS),
             sizeDp = o.optInt("size", 24).coerceIn(4, 120), thicknessDp = o.optInt("thick", 2).coerceIn(1, 12),
-            gapDp = o.optInt("gap", 4).coerceIn(0, 40), colorArgb = o.optInt("color", 0xFF00E5FF.toInt()),
+            gapDp = o.optInt("gap", 4).coerceIn(0, 40), colorArgb = o.optInt("color", 0xFF22D3EE.toInt()),
             opacity = o.optDouble("opacity", 0.9).toFloat().coerceIn(0.1f, 1f),
             x = o.optDouble("x", 0.5).toFloat().coerceIn(0f, 1f), y = o.optDouble("y", 0.5).toFloat().coerceIn(0f, 1f),
             visible = o.optBoolean("visible", false),
@@ -42,7 +42,7 @@ object CrosshairPresets {
     val builtIn = listOf(
         CrosshairPreset("Classic cross", CrosshairConfig(CrosshairShape.CROSS, 24, 2, 4), true),
         CrosshairPreset("Tiny dot", CrosshairConfig(CrosshairShape.DOT, 6, 2, 0, 0xFFFFFFFF.toInt()), true),
-        CrosshairPreset("Ring", CrosshairConfig(CrosshairShape.CIRCLE, 28, 2, 0, 0xFF8B5CF6.toInt()), true),
+        CrosshairPreset("Ring", CrosshairConfig(CrosshairShape.CIRCLE, 28, 2, 0, 0xFF818CF8.toInt()), true),
         CrosshairPreset("Tactical lines", CrosshairConfig(CrosshairShape.LINES, 30, 2, 8, 0xFF00FF88.toInt()), true),
         CrosshairPreset("Dot + cross", CrosshairConfig(CrosshairShape.DOT_CROSS, 26, 2, 6, 0xFFF472B6.toInt()), true),
     )

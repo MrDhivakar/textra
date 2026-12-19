@@ -118,8 +118,6 @@ class OverlayService : Service(), ControlCallbacks {
         settings = app.settings.current()
         InjectionPacing.competitive = settings.playMode == PlayMode.COMPETITIVE
         InjectionPacing.merge = settings.mergeTouch
-        InjectionPacing.anchor = settings.anchorTouch
-        InjectionPacing.anchorPos = settings.anchorPos
         loaded = if (profileId > 0) loadProfile(profileId) else null
         loadRuntime()
         userWantsMapping = loaded != null
@@ -198,8 +196,6 @@ class OverlayService : Service(), ControlCallbacks {
         settings = s
         InjectionPacing.competitive = s.playMode == PlayMode.COMPETITIVE
         InjectionPacing.merge = s.mergeTouch
-        InjectionPacing.anchor = s.anchorTouch
-        InjectionPacing.anchorPos = s.anchorPos
         val edgeChanged = s.gameBarEnabled != prev.gameBarEnabled || s.gameBarRight != prev.gameBarRight
         if (layoutChanged) rebuild() else updateCrosshair()
         if (edgeChanged) { edgeHandle?.let { runCatching { wm.removeView(it) } }; edgeHandle = null; edgeParams = null; updateEdgeHandle() }
@@ -242,8 +238,6 @@ class OverlayService : Service(), ControlCallbacks {
                 else -> "Mapping OFF"
             }
             dockStatus?.text = status
-            // anchor finger: parked while a game is played with mapping on, lifted otherwise
-            if (InjectionPacing.anchor && userWantsMapping && inGame) app.engine.shizuku.ensureAnchor() else app.engine.shizuku.releaseAnchor()
             updateHud()
             if (hud != null && hudTick++ % 2 == 0) hud?.text = hudText()
             refreshScripts()
@@ -305,17 +299,17 @@ class OverlayService : Service(), ControlCallbacks {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val bubble = TextView(this).apply {
             text = "T"; gravity = Gravity.CENTER; setTextColor(Color.BLACK); textSize = 18f
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF22D3EE.toInt()) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Brand.accent) }
             layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
         }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(0xE60F1724.toInt()); setStroke(dp(1), 0x6622D3EE) }
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(0xE60F1724.toInt()); setStroke(dp(1), Brand.a(0x66)) }
         }
         fun btn(label: String, action: () -> Unit) = TextView(this).apply {
             text = label; setTextColor(Color.WHITE); textSize = 14f; setPadding(dp(8), dp(8), dp(8), dp(8)); setOnClickListener { action() }
         }
-        val status = TextView(this).apply { setTextColor(0xFF9FB3C8.toInt()); textSize = 11f; maxWidth = dp(190) }
+        val status = TextView(this).apply { setTextColor(0xFF8A97AD.toInt()); textSize = 11f; maxWidth = dp(190) }
         val toggle = btn("Mapping: ON") {
             userWantsMapping = !userWantsMapping; applyGameState()
         }
@@ -364,7 +358,7 @@ class OverlayService : Service(), ControlCallbacks {
         if (hud != null) return
         val v = TextView(this).apply {
             setTextColor(Color.WHITE); textSize = 11f; setPadding(dp(10), dp(6), dp(10), dp(6)); text = hudText()
-            background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(0xB3000000.toInt()); setStroke(dp(1), 0x6622D3EE) }
+            background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(0xB3000000.toInt()); setStroke(dp(1), Brand.a(0x66)) }
         }
         val lp = params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, dp(8), dp(8), false).apply { alpha = 1f }
         try { wm.addView(v, lp); hud = v; hudParams = lp } catch (e: Exception) { toast("Could not show HUD: ${e.message}") }
@@ -376,17 +370,17 @@ class OverlayService : Service(), ControlCallbacks {
         if (box.visibility != View.VISIBLE) return
         box.removeAllViews()
         fun item(label: String, action: () -> Unit) = TextView(this).apply {
-            text = label; setTextColor(0xFF22D3EE.toInt()); textSize = 13f; setPadding(dp(14), dp(6), dp(8), dp(6)); setOnClickListener { action() }
+            text = label; setTextColor(Brand.accent); textSize = 13f; setPadding(dp(14), dp(6), dp(8), dp(6)); setOnClickListener { action() }
         }
         val rs = app.scriptRunner.state.value
         if (rs.running) {
-            box.addView(TextView(this).apply { text = "${rs.scriptName}: ${rs.message} (cycles ${rs.cycles})"; setTextColor(0xFF9FB3C8.toInt()); textSize = 11f; maxWidth = dp(190); setPadding(dp(14), dp(2), dp(8), dp(2)) })
+            box.addView(TextView(this).apply { text = "${rs.scriptName}: ${rs.message} (cycles ${rs.cycles})"; setTextColor(0xFF8A97AD.toInt()); textSize = 11f; maxWidth = dp(190); setPadding(dp(14), dp(2), dp(8), dp(2)) })
             box.addView(item(if (rs.paused) "Resume" else "Pause") { if (rs.paused) app.scriptRunner.resume() else app.scriptRunner.pause(); refreshScripts() })
             box.addView(item("Stop script") { app.scriptRunner.stop() })
         } else {
-            if (rs.message.isNotBlank()) box.addView(TextView(this).apply { text = rs.message; setTextColor(0xFF9FB3C8.toInt()); textSize = 11f; maxWidth = dp(190); setPadding(dp(14), dp(2), dp(8), dp(2)) })
+            if (rs.message.isNotBlank()) box.addView(TextView(this).apply { text = rs.message; setTextColor(0xFF8A97AD.toInt()); textSize = 11f; maxWidth = dp(190); setPadding(dp(14), dp(2), dp(8), dp(2)) })
             val list = app.automation.scripts.value
-            if (list.isEmpty()) box.addView(TextView(this).apply { text = "No scripts yet. Create one in TEXTRA > Tools > Auto tap."; setTextColor(0xFF9FB3C8.toInt()); textSize = 11f; maxWidth = dp(190); setPadding(dp(14), dp(2), dp(8), dp(2)) })
+            if (list.isEmpty()) box.addView(TextView(this).apply { text = "No scripts yet. Create one in TEXTRA > Tools > Auto tap."; setTextColor(0xFF8A97AD.toInt()); textSize = 11f; maxWidth = dp(190); setPadding(dp(14), dp(2), dp(8), dp(2)) })
             list.take(6).forEach { sc -> box.addView(item("Run: ${sc.name}") { app.scriptRunner.start(sc); refreshScripts() }) }
             box.addView(item("Record new script") { startRecorder() })
         }
@@ -415,7 +409,7 @@ class OverlayService : Service(), ControlCallbacks {
         val bar = TextView(this).apply {
             text = "Recording: 0 step(s). Tap here to STOP and save"; setTextColor(Color.BLACK); textSize = 14f; gravity = Gravity.CENTER
             setPadding(dp(16), dp(10), dp(16), dp(10))
-            background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(0xFFFF5C5C.toInt()) }
+            background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(0xFFFB7185.toInt()) }
             setOnClickListener { finishRecorder(rec) }
         }
         root.counter = bar
@@ -481,7 +475,7 @@ class OverlayService : Service(), ControlCallbacks {
             return
         }
         val v = View(this).apply {
-            background = GradientDrawable().apply { cornerRadius = dp(4).toFloat(); setColor(0x2222D3EE) }
+            background = GradientDrawable().apply { cornerRadius = dp(4).toFloat(); setColor(Brand.a(0x22)) }
         }
         var sx = 0f; var fired = false
         v.setOnTouchListener { _, e ->
@@ -674,7 +668,6 @@ class OverlayService : Service(), ControlCallbacks {
 
     override fun onDestroy() {
         app.scriptRunner.stop()
-        app.appScope.launch { app.engine.shizuku.releaseAnchor() }   // never leave the parked finger behind
         recorderView?.let { runCatching { wm.removeView(it) } }; recorderView = null; AutomationController._recording.value = false
         app.runtime.stop(); app.runtime.load(null)
         controlViews.keys.forEach { runCatching { wm.removeView(it) } }; controlViews.clear()

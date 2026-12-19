@@ -58,7 +58,7 @@ data class MappingElement(
     val w: Float = 0.12f,
     val h: Float = 0.12f,
     val opacity: Float = 0.8f,
-    val colorArgb: Int = 0xFF00E5FF.toInt(),
+    val colorArgb: Int = 0xFF22D3EE.toInt(),
     val label: String = "",
     val enabled: Boolean = true,
     val visible: Boolean = true,

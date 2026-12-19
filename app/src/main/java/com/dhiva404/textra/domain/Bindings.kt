@@ -105,13 +105,13 @@ object DefaultGamepadLayout {
 /** A ready-made starting layout so a new profile is immediately usable. */
 object StarterLayout {
     fun elements(): List<MappingElement> = listOf(
-        MappingElement(type = ElementType.JOYSTICK, label = "Move", x = 0.16f, y = 0.70f, w = 0.28f, h = 0.28f, colorArgb = 0xFF00E5FF.toInt()),
+        MappingElement(type = ElementType.JOYSTICK, label = "Move", x = 0.16f, y = 0.70f, w = 0.28f, h = 0.28f, colorArgb = 0xFF22D3EE.toInt()),
         MappingElement(type = ElementType.HOLD, label = "Fire", x = 0.86f, y = 0.62f, holdMs = 0, colorArgb = 0xFFF472B6.toInt()),
-        MappingElement(type = ElementType.TAP, label = "Jump", x = 0.92f, y = 0.80f, colorArgb = 0xFF8B5CF6.toInt()),
+        MappingElement(type = ElementType.TAP, label = "Jump", x = 0.92f, y = 0.80f, colorArgb = 0xFF818CF8.toInt()),
         MappingElement(type = ElementType.TAP, label = "Reload", x = 0.78f, y = 0.82f, colorArgb = 0xFF38BDF8.toInt()),
-        MappingElement(type = ElementType.TAP, label = "Interact", x = 0.70f, y = 0.60f, colorArgb = 0xFF00E5FF.toInt()),
+        MappingElement(type = ElementType.TAP, label = "Interact", x = 0.70f, y = 0.60f, colorArgb = 0xFF22D3EE.toInt()),
         MappingElement(type = ElementType.HOLD, label = "Sprint", x = 0.30f, y = 0.50f, holdMs = 0, colorArgb = 0xFF38BDF8.toInt()),
-        MappingElement(type = ElementType.TAP, label = "Crouch", x = 0.92f, y = 0.45f, colorArgb = 0xFF8B5CF6.toInt()),
+        MappingElement(type = ElementType.TAP, label = "Crouch", x = 0.92f, y = 0.45f, colorArgb = 0xFF818CF8.toInt()),
         MappingElement(type = ElementType.TAP, label = "Pause", x = 0.95f, y = 0.08f, w = 0.08f, h = 0.08f, colorArgb = 0xFFF472B6.toInt()),
     )
 }

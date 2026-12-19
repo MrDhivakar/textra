@@ -2,8 +2,8 @@
 <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0F1B2E"/><stop offset="1" stop-color="#16233B"/></linearGradient>
 <linearGradient id="ring" gradientUnits="userSpaceOnUse" x1="30" y1="26" x2="78" y2="82"><stop offset="0" stop-color="#22D3EE"/><stop offset="1" stop-color="#818CF8"/></linearGradient>
 <linearGradient id="tee" gradientUnits="userSpaceOnUse" x1="40" y1="38" x2="68" y2="60"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#BAE6FD"/></linearGradient>
-<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B1424"/><stop offset="1" stop-color="#070B13"/></linearGradient>
-<radialGradient id="glow" cx="54" cy="54" r="52" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#22D3EE" stop-opacity=".2"/><stop offset="1" stop-color="#22D3EE" stop-opacity="0"/></radialGradient>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1D3560"/><stop offset="1" stop-color="#0B1424"/></linearGradient>
+<radialGradient id="glow" cx="54" cy="54" r="52" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#22D3EE" stop-opacity=".27"/><stop offset="1" stop-color="#22D3EE" stop-opacity="0"/></radialGradient>
 </defs><rect width="108" height="108" fill="url(#bg)"/><rect width="108" height="108" fill="url(#glow)"/><g transform="translate(54 54) scale(1.25) translate(-54 -54)"><path d="M54,26 L78.25,40 L78.25,68 L54,82 L29.75,68 L29.75,40 Z" fill="url(#plate)"/>
 <path d="M54,26 L78.25,40 L78.25,68 L54,82 L29.75,68 L29.75,40 Z" fill="none" stroke="url(#ring)" stroke-width="3.2" stroke-linejoin="round"/>
 <path d="M40,38 H68 V45 H57.5 V60 H50.5 V45 H40 Z" fill="url(#tee)"/>

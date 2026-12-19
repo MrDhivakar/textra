@@ -53,7 +53,7 @@ fun SettingsHubScreen(go: (String) -> Unit) {
     ScreenScaffold("Settings", banner = true) {
         GlassCard(Modifier.clickable { go("activation") }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.size(38.dp).clip(CircleShape).background(if (on) Color(0xFF2EBD5B) else Color(0xFFB3463F)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(38.dp).clip(CircleShape).background(if (on) Color(0xFF2EBD5B) else Color(0xFFFB7185)), contentAlignment = Alignment.Center) {
                     Icon(if (on) Icons.Default.Check else Icons.Default.Add, null, tint = Color.Black)
                 }
                 Text(if (on) "Connected" else "Not activated", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -63,8 +63,8 @@ fun SettingsHubScreen(go: (String) -> Unit) {
         GlassCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Service Monitoring", Modifier.weight(1f), color = TextMuted, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Surface(shape = RoundedCornerShape(50), color = if (on) DeepGreen else Color(0xFF3A2A2A)) {
-                    Text(if (on) "● Connected" else "● Offline", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = if (on) Mint else Color(0xFFFFA8A8), fontSize = 15.sp)
+                Surface(shape = RoundedCornerShape(50), color = if (on) DeepGreen else Color(0xFF3A2430)) {
+                    Text(if (on) "● Connected" else "● Offline", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = if (on) Mint else Color(0xFFFECDD3), fontSize = 15.sp)
                 }
             }
             Text(clock, fontSize = 52.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontFamily = FontFamily.Monospace)

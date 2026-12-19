@@ -94,44 +94,6 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
     private val mutex = Mutex()
     private val ptrs = LinkedHashMap<Int, Ptr>()
     private var downTime = 0L
-    private val ANCHOR = -7777
-    private fun screenPx(): Pair<Float, Float> {
-        val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
-        val p = android.graphics.Point()
-        @Suppress("DEPRECATION") wm.defaultDisplay.getRealSize(p)
-        return p.x.toFloat() to p.y.toFloat()
-    }
-    /** Parks the anchor finger (see InjectionPacing.anchor). Cheap no-op when it is already down. */
-    suspend fun ensureAnchor() {
-        withContext(NonCancellable) {
-            mutex.withLock {
-                if (!InjectionPacing.anchor || !isAvailable()) return@withLock
-                val (w, h) = screenPx()
-                // position or screen rotation changed: lift the old anchor, park a new one
-                if (ANCHOR in ptrs && anchorKey != "${InjectionPacing.anchorPos}:${w.toInt()}x${h.toInt()}") up(ANCHOR)
-                if (ANCHOR !in ptrs) parkAnchor()
-            }
-        }
-    }
-    private var anchorKey = ""
-    /**
-     * The anchor must sit INSIDE the game window: at the very bottom edge it landed on the system navigation bar, which does not
-     * split touches, so none of the later taps were delivered to the game (log: 100+ injected taps, none received by the game).
-     */
-    private fun anchorXY(w: Float, h: Float): Pair<Float, Float> {
-        val top = (h * 0.045f).coerceAtLeast(40f)
-        return when (InjectionPacing.anchorPos) {
-            1 -> (w * 0.30f) to top
-            2 -> (w * 0.70f) to top
-            3 -> (w - 3f) to (h - 3f)
-            else -> (w * 0.50f) to top
-        }
-    }
-    private suspend fun parkAnchor() {
-        val (w, h) = screenPx(); val (x, y) = anchorXY(w, h)
-        if (down(ANCHOR, x, y) is InjectionResult.Success) anchorKey = "${InjectionPacing.anchorPos}:${w.toInt()}x${h.toInt()}"
-    }
-    suspend fun releaseAnchor() { withContext(NonCancellable) { mutex.withLock { if (ANCHOR in ptrs) up(ANCHOR) } } }
     private val autoId = AtomicInteger(1000)
     /** Caller pointer id -> real Android pointer id. InputDispatcher rejects ids outside 0..31 ("malformed motion event"). */
     private val slots = HashMap<Int, Int>()
@@ -183,7 +145,7 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
 
     /** Debug capture: recent injected events + Android's input dispatcher lines (see InputService.inputLog). */
     suspend fun inputLog(): String = withContext(Dispatchers.IO) {
-        val s = service?.takeIf { !it.dead } ?: return@withContext "service not connected"   // the injecting process holds the trace, not the aux one
+        val s = slow() ?: return@withContext "service not connected"
         try { s.inputLog() } catch (t: Throwable) { "capture failed: ${t.message}" }
     }
 
@@ -284,7 +246,6 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         if (ptrs.size >= MAX_POINTERS) return InjectionResult.Unsupported("At most $MAX_POINTERS simultaneous pointers")
         // Pointer ids 20..31 only: a real finger uses ids 0..9, and the game must never see the same id from two sources
         // (that made it treat our tap and your own finger as one finger: the other finger stopped working until the tap ended).
-        if (id != ANCHOR && InjectionPacing.anchor && ANCHOR !in ptrs) parkAnchor()   // never let a tap be the lone DOWN
         val slot = (INJECT_ID_BASE until MAX_SLOT).firstOrNull { it !in slots.values } ?: return InjectionResult.Unsupported("No free pointer slot")
         slots[id] = slot
         if (ptrs.isEmpty()) downTime = SystemClock.uptimeMillis()   // start of OUR gesture; was never set (events carried downTime=0)
@@ -383,16 +344,13 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         }
     }
 
-    override fun activePointers(): Int = ptrs.size - (if (ANCHOR in ptrs) 1 else 0)
+    override fun activePointers(): Int = ptrs.size
 
     override suspend fun cancelAll() {
         mutex.withLock {
-            if (InjectionPacing.merge || ANCHOR in ptrs) {   // lift one by one: CANCEL would also end the anchor / the user's fingers
-                for (id in ptrs.keys.toList()) if (id != ANCHOR) runCatching { up(id) }
-                if (ANCHOR in ptrs && !InjectionPacing.anchor) runCatching { up(ANCHOR) }
-            } else if (ptrs.isNotEmpty()) send(MotionEvent.ACTION_CANCEL)
-            if (ANCHOR !in ptrs) { ptrs.clear(); slots.clear() }
-            pendingMoves.clear()
+            if (InjectionPacing.merge) { for (id in ptrs.keys.toList()) runCatching { up(id) } }   // CANCEL would also cancel the user's fingers
+            else if (ptrs.isNotEmpty()) send(MotionEvent.ACTION_CANCEL)
+            ptrs.clear(); slots.clear(); pendingMoves.clear()
         }
     }
 

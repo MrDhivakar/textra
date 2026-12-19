@@ -286,7 +286,7 @@ fun CrosshairScreen(onBack: () -> Unit, go: (String) -> Unit) {
             SliderRow("Position X", cfg.x, 0f..1f) { apply(cfg.copy(x = it)) }
             SliderRow("Position Y", cfg.y, 0f..1f) { apply(cfg.copy(y = it)) }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(Color(0xFF00E5FF), Color(0xFF8B5CF6), Color(0xFF00FF88), Color(0xFFF472B6), Color(0xFFFFFFFF), Color(0xFFFF4D4D)).forEach { col ->
+                listOf(Color(0xFF22D3EE), Color(0xFF818CF8), Color(0xFF00FF88), Color(0xFFF472B6), Color(0xFFFFFFFF), Color(0xFFFF4D4D)).forEach { col ->
                     Surface(Modifier.size(30.dp).clip(CircleShape).clickable { apply(cfg.copy(colorArgb = col.toArgb())) }
                         .border(if (col.toArgb() == cfg.colorArgb) 3.dp else 0.dp, Color.White, CircleShape), color = col) {}
                 }

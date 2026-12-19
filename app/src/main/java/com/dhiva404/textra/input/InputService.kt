@@ -145,8 +145,6 @@ class InputService : IInputService.Stub() {
     @Volatile var monitorStatus: String = "not started"; private set
 
     private val trace = java.util.ArrayDeque<String>()
-    /** Lone DOWN / UP / CANCEL we sent (each starts or ends a whole gesture for the game), with the position; survives the busy tap flood. */
-    private val keyTrace = java.util.ArrayDeque<String>()
     private var moveCount = 0
     private fun note(line: String) = synchronized(trace) { if (trace.size >= 60) trace.removeFirst(); trace.addLast(line) }
     private fun actionName(a: Int) = when (a and MotionEvent.ACTION_MASK) {
@@ -159,44 +157,22 @@ class InputService : IInputService.Stub() {
      */
     fun inputLog(): String = try {
         val ours = synchronized(trace) { trace.joinToString("\n") }
-        val game = java.util.ArrayDeque<String>(); val bad = java.util.ArrayDeque<String>(); val canc = java.util.ArrayDeque<String>()
-        var dropN = 0; var dropFirst = ""; var dropLast = ""
-        val dropBy = java.util.TreeMap<String, Int>(); val dropSamples = ArrayList<String>(); val dropState = java.util.ArrayDeque<String>()
+        val game = java.util.ArrayDeque<String>(); val disp = java.util.ArrayDeque<String>()
+        val what = Regex("(?i)cancel|drop|inconsistent|reject|obscur|untrusted|different device|new gesture")
         val p = ProcessBuilder("logcat", "-d", "-v", "threadtime", "-s", "MIUIInput", "InputDispatcher", "InputReader", "InputTransport")
             .redirectErrorStream(true).start()
         p.inputStream.bufferedReader().useLines { lines ->
             for (l in lines) {
-                when {
-                    l.contains("MIUIInput") -> {
-                        // what another app's window actually received (e.g. the game): "'pkg/Activity', { action=ACTION_DOWN, id[0]=.. pointerCount=.. }"
-                        if (!l.contains("{ action=") || l.contains("notifyMotion") || l.contains("publisher") || l.contains("com.dhiva404.textra") ||
-                            l.contains("ACTION_MOVE") || l.contains("ACTION_HOVER")) continue
-                        if (game.size >= 40) game.removeFirst(); game.addLast(l.substringAfter("[MotionEvent] ").take(230))
-                    }
-                    l.contains("dropping inconsistent event") -> {
-                        dropN++; if (dropFirst.isEmpty()) dropFirst = l.take(18); dropLast = l.take(18)
-                        val ch = Regex("channel '([^']+)'").find(l)?.groupValues?.get(1) ?: "?"
-                        dropBy[ch] = (dropBy[ch] ?: 0) + 1
-                        if (dropSamples.size < 3) dropSamples.add(l.substringAfter("InputDispatcher").take(420))
-                    }
-                    l.contains("Dropping inconsistent motion") -> { if (dropState.size >= 6) dropState.removeFirst(); dropState.addLast(l.substringAfter("InputDispatcher").take(330)) }
-                    l.contains("Inconsistent event: MotionEvent") -> { if (bad.size >= 14) bad.removeFirst(); bad.addLast(l.take(460)) }
-                    l.contains("InputDispatcher") && !l.contains("inputConfig=") && !l.contains("channelName=") && Regex("(?i)cancel|reject|different device|new gesture").containsMatchIn(l) ->
-                        { if (canc.size >= 14) canc.removeFirst(); canc.addLast(l.take(300)) }
-                }
+                if (l.contains("MIUIInput")) {
+                    if (l.contains("com.dhiva404.textra") || l.contains("ACTION_MOVE") || l.contains("ACTION_HOVER")) continue
+                    if (game.size >= 70) game.removeFirst(); game.addLast(l.substringAfter("MIUIInput: ").replace("[MotionEvent] ViewRootImpl windowName ", "").take(300).let { l.take(18) + " " + it })
+                } else if (what.containsMatchIn(l)) { if (disp.size >= 40) disp.removeFirst(); disp.addLast(l.take(240)) }
             }
         }
         p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
-        fun sec(title: String, q: java.util.ArrayDeque<String>) = "== $title ==\n" + (if (q.isEmpty()) "(none)" else q.joinToString("\n")) + "\n\n"
-        val keys = synchronized(keyTrace) { keyTrace.joinToString("\n") }
-        "== TEXTRA gesture starts/ends: lone DOWN / UP / CANCEL with position (anchor = first DOWN) ==\n${keys.ifEmpty { "(none)" }}\n\n" +
-            "== Dispatcher: 'dropping inconsistent event': $dropN (first $dropFirst, last $dropLast) ==\n" +
-            (if (dropBy.isEmpty()) "(none)\n" else dropBy.entries.joinToString("\n") { "  ${it.value} x ${it.key}" } + "\n" + dropSamples.joinToString("\n") + "\n") + "\n" +
-            sec("Dispatcher: Dropping inconsistent motion (per-device state)", dropState) +
-            sec("Dispatcher: Inconsistent event (the events the system refused)", bad) +
-            sec("Dispatcher: cancel / reject", canc) +
-            sec("Touches received by app windows (no MOVE, TEXTRA excluded)", game) +
-            "== TEXTRA injected events (newest last; empty = nothing injected since the service started) ==\n${ours.ifEmpty { "(none)" }}\n"
+        "== TEXTRA injected events (newest last; empty = nothing was injected since the service started) ==\n$ours\n\n" +
+            "== Touches received by other apps' windows (no MOVE) ==\n" + (if (game.isEmpty()) "(none)" else game.joinToString("\n")) + "\n\n" +
+            "== Dispatcher cancel/drop lines ==\n" + (if (disp.isEmpty()) "(none)" else disp.joinToString("\n"))
     } catch (t: Throwable) { "log capture failed: ${t.javaClass.simpleName}: ${t.message}" }
 
     /** One line for the Input status screen: monitor state and how many real fingers it currently sees. */
@@ -448,12 +424,7 @@ class InputService : IInputService.Stub() {
             // repeat-tap cannot build up a huge backlog that freezes the joystick and the other buttons.
             val r = fn.invoke(m, ev, if (competitive || action == MotionEvent.ACTION_MOVE) 0 else 1)
             val ok = (r as? Boolean) ?: true
-            if (action != MotionEvent.ACTION_MOVE) {
-                val xy = (0 until n).joinToString(" ") { "${xs[it].toInt()},${ys[it].toInt()}" }
-                note("${SystemClock.uptimeMillis() % 100000} ${actionName(action)} ids=${ids.joinToString(",")} xy=$xy real=${realPtrs.keys.sorted().joinToString(",")} merge=$merge device=${if (merge) realTouchDeviceId else 0} ok=$ok")
-                if ((action and MotionEvent.ACTION_MASK).let { it == 0 || it == 1 || it == 3 })
-                    synchronized(keyTrace) { if (keyTrace.size >= 16) keyTrace.removeFirst(); keyTrace.addLast("${SystemClock.uptimeMillis() % 100000} ${actionName(action)} ids=${ids.joinToString(",")} xy=$xy ok=$ok") }
-            }
+            if (action != MotionEvent.ACTION_MOVE) note("${SystemClock.uptimeMillis() % 100000} ${actionName(action)} ids=${ids.joinToString(",")} real=${realPtrs.keys.sorted().joinToString(",")} merge=$merge ok=$ok")
             else if (++moveCount % 50 == 0) note("${SystemClock.uptimeMillis() % 100000} MOVE x50 (ours) ids=${ids.joinToString(",")}")
             error = if (ok) "" else "InputDispatcher rejected the event (action=$action, pointers=$n, ids=${ids.joinToString()})"
             ok

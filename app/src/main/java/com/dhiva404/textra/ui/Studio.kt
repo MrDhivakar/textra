@@ -194,7 +194,7 @@ class StudioVM(private val app: Application, private val profileId: Long) : Andr
     }
 }
 
-private val Swatches = listOf(0xFF00E5FF, 0xFF8B5CF6, 0xFF38BDF8, 0xFFF472B6, 0xFF2EE6A6, 0xFFFFC857, 0xFFFFFFFF).map { it.toInt() }
+private val Swatches = listOf(0xFF22D3EE, 0xFF818CF8, 0xFF38BDF8, 0xFFF472B6, 0xFF2EE6A6, 0xFFFFC857, 0xFFFFFFFF).map { it.toInt() }
 
 @Composable
 fun StudioScreen(profileId: Long, onBack: () -> Unit, go: (String) -> Unit) {
@@ -263,7 +263,7 @@ fun StudioScreen(profileId: Long, onBack: () -> Unit, go: (String) -> Unit) {
                             if (grid && !preview) {
                                 val stepX = size.width / 20f; val stepY = size.height / 20f
                                 for (i in 0..20) {
-                                    val c = if (i == 10) Color(0x5500E5FF) else Color(0x1A00E5FF)
+                                    val c = if (i == 10) Color(0x5522D3EE) else Color(0x1A22D3EE)
                                     drawLine(c, Offset(i * stepX, 0f), Offset(i * stepX, size.height)); drawLine(c, Offset(0f, i * stepY), Offset(size.width, i * stepY))
                                 }
                             }
@@ -530,7 +530,7 @@ private fun MultiTargetEditor(e: MappingElement, vm: StudioVM, ent: Entitlement,
         else if (!seq) Muted("Backend: ${app.engine.active().name}, up to ${caps.maxSimultaneousPointers} pointers.")
         Muted("Target 1 is the element position (its tap mode is set in Action above). Extra targets below are Target 2, 3 ...  Extra targets below (max ${maxT} on your plan).")
         e.targets.forEachIndexed { i, t ->
-            Surface(color = Color(0xFF0B0F14), shape = RoundedCornerShape(12.dp)) {
+            Surface(color = Color(0xFF080C14), shape = RoundedCornerShape(12.dp)) {
                 Column(Modifier.padding(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Target ${i + 2}", Modifier.weight(1f), fontWeight = FontWeight.Bold)

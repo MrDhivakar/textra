@@ -179,7 +179,7 @@ fun MouseScreen(onBack: () -> Unit, go: (String) -> Unit) {
         }
         GlassCard {
             SectionTitle("Capture pad")
-            Box(Modifier.fillMaxWidth().height(150.dp).background(Color(0xFF0B0F14), RoundedCornerShape(12.dp))
+            Box(Modifier.fillMaxWidth().height(150.dp).background(Color(0xFF080C14), RoundedCornerShape(12.dp))
                 .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
                 .pointerInput(Unit) {
                     awaitPointerEventScope {

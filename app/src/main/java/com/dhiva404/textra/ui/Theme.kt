@@ -52,6 +52,13 @@ val Panel = Color(0xFF111927)
 val PanelDark = Color(0xFF0C121D)
 val PanelBorder = Color(0xFF1E2A3F)
 val TextMuted = Color(0xFF8A97AD)
+val TextSoft = Color(0xFFB4C0D4)        // secondary body text on cards
+val AccentHi = Color(0xFF1B4466)        // pressed / hover tint of AccentDeep
+val Disabled = Color(0xFF2A3850)        // disabled fills and dividers
+val Success = Color(0xFF34D399)
+val SuccessBg = Color(0xFF0F3D33)
+val Danger = Color(0xFFFB7185)
+val DangerBg = Color(0xFF3A2430)
 // Legacy names kept so every existing screen keeps compiling; they now point at the new palette.
 val Mint = Accent
 val MintSoft = AccentSoft
@@ -73,7 +80,7 @@ fun TextraTheme(themeId: String = "default", content: @Composable () -> Unit) {
     val scheme = darkColorScheme(
         primary = t.primary, secondary = t.secondary, background = Bg, surface = Panel,
         onPrimary = Color.Black, onSecondary = Color.Black, onBackground = Color.White, onSurface = Color.White,
-        surfaceVariant = Panel, surfaceContainer = Panel, surfaceContainerHigh = Panel, outline = PanelBorder, error = Color(0xFFFF6B6B),
+        surfaceVariant = Panel, surfaceContainer = Panel, surfaceContainerHigh = Panel, outline = PanelBorder, error = Danger,
     )
     MaterialTheme(colorScheme = scheme, content = content)
 }
@@ -117,8 +124,8 @@ fun BrandHeader() {
             Text("TEXTRA", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
             Text("by Dhiva 404", color = TextMuted, fontSize = 12.sp)
         }
-        val chip = if (on) Color(0xFF0F3D33) else Color(0xFF3A2430)
-        val dot = if (on) Color(0xFF34D399) else Color(0xFFFB7185)
+        val chip = if (on) SuccessBg else DangerBg
+        val dot = if (on) Success else Danger
         Surface(shape = RoundedCornerShape(50), color = chip) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(8.dp).background(dot, RoundedCornerShape(4.dp)))
@@ -130,12 +137,14 @@ fun BrandHeader() {
 
 @Composable fun SectionTitle(t: String) = Text(t, fontWeight = FontWeight.Bold, fontSize = 16.sp)
 
-/** Filled mint pill call-to-action button. */
+/** Primary call-to-action: pill filled with the theme's primary to secondary gradient, dark label (contrast 7:1 or better). */
 @Composable
 fun GradientButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
+    val fill = if (enabled) Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary))
+               else Brush.horizontalGradient(listOf(Disabled, Disabled))
     Box(
-        modifier.clip(shape).background(if (enabled) MaterialTheme.colorScheme.primary else Color(0xFF243044))
+        modifier.clip(shape).background(fill).border(1.dp, if (enabled) Color.Transparent else PanelBorder, shape)
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 24.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = if (enabled) Color.Black else Color(0xFF7585A0), fontWeight = FontWeight.Bold, fontSize = 17.sp) }
@@ -147,7 +156,7 @@ fun ActionTile(icon: ImageVector, label: String, modifier: Modifier = Modifier, 
     val shape = RoundedCornerShape(18.dp)
     val p = MaterialTheme.colorScheme.primary
     Column(
-        modifier.clip(shape).background(Panel).clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 8.dp),
+        modifier.clip(shape).background(Panel).border(1.dp, PanelBorder, shape).clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) { Icon(icon, label, tint = p); Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
 }
@@ -180,7 +189,7 @@ fun ErrorState(msg: String, onRetry: (() -> Unit)? = null) =
 @Composable
 fun StatusRow(label: String, ok: Boolean?, detail: String = "") {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val c = when (ok) { true -> Color(0xFF2EE6A6); false -> Color(0xFFFF6B6B); null -> TextMuted }
+        val c = when (ok) { true -> Success; false -> Danger; null -> TextMuted }
         Box(Modifier.size(10.dp).background(c, RoundedCornerShape(5.dp)))
         Column { Text(label, fontSize = 14.sp); if (detail.isNotBlank()) Muted(detail) }
     }
