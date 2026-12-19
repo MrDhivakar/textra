@@ -159,12 +159,26 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit) {
                 }
             }
         }
+        var showTrouble by remember { mutableStateOf(false) }
         GlassCard {
-            SectionTitle("Touch (advanced)")
+            Row(Modifier.fillMaxWidth().clickable { showTrouble = !showTrouble }, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    SectionTitle("Troubleshooting")
+                    Muted("Touch handling is automatic. Only open this if support asks you to.")
+                }
+                Text(if (showTrouble) "Hide" else "Show", color = Accent)
+            }
+            if (showTrouble) {
             SwitchRow("Anchor finger (keeps the game's joystick alive)", s.anchorTouch) { v -> scope.launch { app.settings.setAnchorTouch(v) } }
-            Muted("ON (recommended): while you play, TEXTRA keeps one invisible finger parked in the bottom-right corner. Its taps then never start a new touch gesture, so the game does not drop your joystick. Turn it OFF if something in that corner reacts.")
+            Muted("ON (recommended): while you play, TEXTRA keeps one invisible finger parked inside the game, at the top of the screen. Its taps then never start a new touch gesture, so the game does not drop your joystick. If something at that spot reacts, pick another spot below.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Top centre", "Top left", "Top right", "Bottom corner").forEachIndexed { i, label ->
+                    FilterChip(s.anchorPos == i, { scope.launch { app.settings.setAnchorPos(i) } }, label = { Text(label, fontSize = 12.sp) })
+                }
+            }
             SwitchRow("Merge taps into my real touches (experimental)", s.mergeTouch) { v -> scope.launch { app.settings.setMergeTouch(v) } }
             Muted("OFF (recommended): TEXTRA's taps are a separate touch stream next to your own fingers, so the game's joystick keeps working while a Repeat Tap runs. ON mixes them into one stream: on Android 15 / HyperOS this made the system drop the game's touch events (joystick froze).")
+                    }
         }
         GlassCard {
             SectionTitle("Ads & privacy")

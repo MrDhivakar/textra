@@ -102,7 +102,35 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         return p.x.toFloat() to p.y.toFloat()
     }
     /** Parks the anchor finger (see InjectionPacing.anchor). Cheap no-op when it is already down. */
-    suspend fun ensureAnchor() { withContext(NonCancellable) { mutex.withLock { if (InjectionPacing.anchor && ANCHOR !in ptrs && isAvailable()) { val (w, h) = screenPx(); down(ANCHOR, w - 3f, h - 3f) } } } }
+    suspend fun ensureAnchor() {
+        withContext(NonCancellable) {
+            mutex.withLock {
+                if (!InjectionPacing.anchor || !isAvailable()) return@withLock
+                val (w, h) = screenPx()
+                // position or screen rotation changed: lift the old anchor, park a new one
+                if (ANCHOR in ptrs && anchorKey != "${InjectionPacing.anchorPos}:${w.toInt()}x${h.toInt()}") up(ANCHOR)
+                if (ANCHOR !in ptrs) parkAnchor()
+            }
+        }
+    }
+    private var anchorKey = ""
+    /**
+     * The anchor must sit INSIDE the game window: at the very bottom edge it landed on the system navigation bar, which does not
+     * split touches, so none of the later taps were delivered to the game (log: 100+ injected taps, none received by the game).
+     */
+    private fun anchorXY(w: Float, h: Float): Pair<Float, Float> {
+        val top = (h * 0.045f).coerceAtLeast(40f)
+        return when (InjectionPacing.anchorPos) {
+            1 -> (w * 0.30f) to top
+            2 -> (w * 0.70f) to top
+            3 -> (w - 3f) to (h - 3f)
+            else -> (w * 0.50f) to top
+        }
+    }
+    private suspend fun parkAnchor() {
+        val (w, h) = screenPx(); val (x, y) = anchorXY(w, h)
+        if (down(ANCHOR, x, y) is InjectionResult.Success) anchorKey = "${InjectionPacing.anchorPos}:${w.toInt()}x${h.toInt()}"
+    }
     suspend fun releaseAnchor() { withContext(NonCancellable) { mutex.withLock { if (ANCHOR in ptrs) up(ANCHOR) } } }
     private val autoId = AtomicInteger(1000)
     /** Caller pointer id -> real Android pointer id. InputDispatcher rejects ids outside 0..31 ("malformed motion event"). */
@@ -256,7 +284,7 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         if (ptrs.size >= MAX_POINTERS) return InjectionResult.Unsupported("At most $MAX_POINTERS simultaneous pointers")
         // Pointer ids 20..31 only: a real finger uses ids 0..9, and the game must never see the same id from two sources
         // (that made it treat our tap and your own finger as one finger: the other finger stopped working until the tap ended).
-        if (id != ANCHOR && InjectionPacing.anchor && ANCHOR !in ptrs) { val (w, h) = screenPx(); down(ANCHOR, w - 3f, h - 3f) }   // never let a tap be the lone DOWN
+        if (id != ANCHOR && InjectionPacing.anchor && ANCHOR !in ptrs) parkAnchor()   // never let a tap be the lone DOWN
         val slot = (INJECT_ID_BASE until MAX_SLOT).firstOrNull { it !in slots.values } ?: return InjectionResult.Unsupported("No free pointer slot")
         slots[id] = slot
         if (ptrs.isEmpty()) downTime = SystemClock.uptimeMillis()   // start of OUR gesture; was never set (events carried downTime=0)

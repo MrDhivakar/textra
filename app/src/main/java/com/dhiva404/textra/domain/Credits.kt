@@ -32,6 +32,8 @@ object InjectionPacing {
      * (Unity / Free Fire) forget the fingers they already track, which is what froze the joystick.
      */
     @Volatile var anchor = true
+    /** Where the anchor finger is parked (inside the game, never on a system bar): 0 top centre, 1 top left, 2 top right, 3 bottom corner (old). */
+    @Volatile var anchorPos = 0
     const val ASYNC_FLAG = 0x10000
     const val MERGE_FLAG = 0x20000
 }

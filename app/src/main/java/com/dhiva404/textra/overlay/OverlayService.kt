@@ -119,6 +119,7 @@ class OverlayService : Service(), ControlCallbacks {
         InjectionPacing.competitive = settings.playMode == PlayMode.COMPETITIVE
         InjectionPacing.merge = settings.mergeTouch
         InjectionPacing.anchor = settings.anchorTouch
+        InjectionPacing.anchorPos = settings.anchorPos
         loaded = if (profileId > 0) loadProfile(profileId) else null
         loadRuntime()
         userWantsMapping = loaded != null
@@ -198,6 +199,7 @@ class OverlayService : Service(), ControlCallbacks {
         InjectionPacing.competitive = s.playMode == PlayMode.COMPETITIVE
         InjectionPacing.merge = s.mergeTouch
         InjectionPacing.anchor = s.anchorTouch
+        InjectionPacing.anchorPos = s.anchorPos
         val edgeChanged = s.gameBarEnabled != prev.gameBarEnabled || s.gameBarRight != prev.gameBarRight
         if (layoutChanged) rebuild() else updateCrosshair()
         if (edgeChanged) { edgeHandle?.let { runCatching { wm.removeView(it) } }; edgeHandle = null; edgeParams = null; updateEdgeHandle() }
