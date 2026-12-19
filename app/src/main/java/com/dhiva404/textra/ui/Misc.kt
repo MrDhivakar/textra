@@ -161,6 +161,8 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit) {
         }
         GlassCard {
             SectionTitle("Touch (advanced)")
+            SwitchRow("Raw touch (recommended)", s.rawTouch) { v -> scope.launch { app.settings.setRawTouch(v) } }
+            Muted("ON: TEXTRA's taps are written into the touchscreen itself as one more finger, so the game sees a normal multi-touch and its joystick keeps working while a Repeat Tap runs. If taps stop working at all, switch this OFF (the old method is used).")
             SwitchRow("Merge taps into my real touches (experimental)", s.mergeTouch) { v -> scope.launch { app.settings.setMergeTouch(v) } }
             Muted("OFF (recommended): TEXTRA's taps are a separate touch stream next to your own fingers, so the game's joystick keeps working while a Repeat Tap runs. ON mixes them into one stream: on Android 15 / HyperOS this made the system drop the game's touch events (joystick froze).")
         }

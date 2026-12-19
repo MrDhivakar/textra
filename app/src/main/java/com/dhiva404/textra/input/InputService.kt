@@ -5,6 +5,7 @@ import android.view.InputDevice
 import android.view.InputEvent
 import android.view.MotionEvent
 import java.lang.reflect.Method
+import com.dhiva404.textra.domain.RawTouchMath
 
 /**
  * Runs inside the process that Shizuku starts for TEXTRA (a "user service", shell identity).
@@ -40,7 +41,7 @@ class InputService : IInputService.Stub() {
         if (inject == null) error = "Input injection API unavailable: $errors"
     }
 
-    override fun destroy() { System.exit(0) }
+    override fun destroy() { rawShutdown(); System.exit(0) }
 
     override fun lastError(): String = error
 
@@ -176,7 +177,7 @@ class InputService : IInputService.Stub() {
     } catch (t: Throwable) { "log capture failed: ${t.javaClass.simpleName}: ${t.message}" }
 
     /** One line for the Input status screen: monitor state and how many real fingers it currently sees. */
-    fun monitorReport(): String = "$monitorStatus | real fingers seen now: ${realPtrs.size} | frames seen: $monitorEvents | rot=$rot screen=${natW.toInt()}x${natH.toInt()} $displayNote"
+    fun monitorReport(): String = "$monitorStatus | real fingers seen now: ${realPtrs.size} | frames seen: $monitorEvents | rot=$rot screen=${natW.toInt()}x${natH.toInt()} $displayNote | raw touch: $rawStatus"
     @Volatile private var monitorEvents = 0L
 
     private fun trackReal(e: MotionEvent) {
@@ -239,8 +240,8 @@ class InputService : IInputService.Stub() {
     }
 
     // ---- raw touchscreen reader (fallback real-finger source) ---------------------------------------------------------------
-    private class TouchDev(val path: String, val minX: Int, val maxX: Int, val minY: Int, val maxY: Int, val slots: Int)
-    private class DevBlock { var path = ""; var direct = false; var minX = 0; var maxX = -1; var minY = 0; var maxY = -1; var slotMax = -1 }
+    private class TouchDev(val path: String, val minX: Int, val maxX: Int, val minY: Int, val maxY: Int, val slots: Int, val pressMax: Int = 0, val majorMax: Int = 0)
+    private class DevBlock { var path = ""; var direct = false; var minX = 0; var maxX = -1; var minY = 0; var maxY = -1; var slotMax = -1; var pressMax = 0; var majorMax = 0 }
     @Volatile private var natW = 0f
     @Volatile private var natH = 0f
     @Volatile private var rot = 0
@@ -262,12 +263,14 @@ class InputService : IInputService.Stub() {
                 t.contains("ABS_MT_POSITION_X") && m != null -> { b.minX = m.groupValues[1].toInt(); b.maxX = m.groupValues[2].toInt() }
                 t.contains("ABS_MT_POSITION_Y") && m != null -> { b.minY = m.groupValues[1].toInt(); b.maxY = m.groupValues[2].toInt() }
                 t.contains("ABS_MT_SLOT") && m != null -> b.slotMax = m.groupValues[2].toInt()
+                t.contains("ABS_MT_PRESSURE") && m != null -> b.pressMax = m.groupValues[2].toInt()
+                t.contains("ABS_MT_TOUCH_MAJOR") && m != null -> b.majorMax = m.groupValues[2].toInt()
             }
         }
         val ok = blocks.filter { it.maxX > 0 && it.maxY > 0 && it.slotMax >= 0 }
         val best = ok.filter { it.direct }.ifEmpty { ok }.maxByOrNull { it.maxX.toLong() * it.maxY }
             ?: throw IllegalStateException("no multi-touch screen found in `getevent -lp` (${blocks.size} devices)")
-        return TouchDev(best.path, best.minX, best.maxX, best.minY, best.maxY, (best.slotMax + 1).coerceIn(1, 32))
+        return TouchDev(best.path, best.minX, best.maxX, best.minY, best.maxY, (best.slotMax + 1).coerceIn(1, 32), best.pressMax, best.majorMax)
     }
 
     /** Current display rotation and size, read from the window manager (hidden API, fine for the shell-identity process). */
@@ -370,9 +373,118 @@ class InputService : IInputService.Stub() {
         } catch (t: Throwable) { 0 }
     }
 
+
+    // ---- raw touch injection: write input_event records into the touchscreen node -----------------------------------------
+    private class RawFinger(val slot: Int, val tid: Int)
+    private val rawLock = Any()
+    private val rawFingers = HashMap<Int, RawFinger>()        // caller's pointer id -> touch slot we use
+    private var rawDev: TouchDev? = null
+    private var rawFd: java.io.FileDescriptor? = null
+    private var rawFailed: String? = null
+    private var rawTid = 0
+    @Volatile var rawStatus: String = "not used yet"; private set
+    private val INJECT_SLOTS = 4                              // we use the LAST slots of the panel, drivers hand out the first ones
+
+    private fun rawInit(): Boolean {
+        if (rawFd != null) return true
+        if (rawFailed != null) return false
+        return try {
+            val dev = findTouchDevice()
+            refreshDisplay(dev)
+            val fd = android.system.Os.open(dev.path, android.system.OsConstants.O_WRONLY, 0)
+            rawDev = dev; rawFd = fd
+            // lift whatever a previous (killed) service left down in our slots
+            val f = RawTouchMath.Frame(android.os.Process.is64Bit())
+            for (k in 0 until minOf(INJECT_SLOTS, dev.slots)) f.abs(RawTouchMath.ABS_MT_SLOT, dev.slots - 1 - k).abs(RawTouchMath.ABS_MT_TRACKING_ID, -1)
+            f.sync(); val b = f.bytes(); android.system.Os.write(fd, b, 0, b.size)
+            rawStatus = "ready (${dev.path}, slots ${dev.slots - minOf(INJECT_SLOTS, dev.slots)}..${dev.slots - 1}, pressure max ${dev.pressMax}, major max ${dev.majorMax})"
+            true
+        } catch (t: Throwable) {
+            val why = (t as? android.system.ErrnoException)?.let { "${it.message}" } ?: "${t.javaClass.simpleName}: ${t.cause?.message ?: t.message}"
+            rawFailed = why; rawStatus = "unavailable ($why)"
+            error = "Raw touch unavailable ($why), using the InputManager injection instead"
+            false
+        }
+    }
+
+    private fun rawWrite(f: RawTouchMath.Frame): Boolean {
+        val fd = rawFd ?: return false
+        return try { val b = f.bytes(); android.system.Os.write(fd, b, 0, b.size); true }
+        catch (t: Throwable) {
+            rawFd = null; rawFailed = "write failed: ${(t as? android.system.ErrnoException)?.message ?: t.message}"; rawStatus = "unavailable ($rawFailed)"
+            error = "Raw touch $rawFailed, using the InputManager injection instead"
+            rawFingers.clear(); false
+        }
+    }
+
+    /** Lifts every finger we hold. Called when the service ends so no ghost finger stays on the screen. */
+    fun rawShutdown() {
+        synchronized(rawLock) {
+            if (rawFd == null || rawFingers.isEmpty()) return
+            val f = RawTouchMath.Frame(android.os.Process.is64Bit())
+            for (rf in rawFingers.values) f.abs(RawTouchMath.ABS_MT_SLOT, rf.slot).abs(RawTouchMath.ABS_MT_TRACKING_ID, -1)
+            f.sync(); rawWrite(f); rawFingers.clear()
+        }
+    }
+
+    /**
+     * Same input as [injectTouch] (action + the pointers that are down, ids >= 20 are ours) but turned into touch-screen slots:
+     * DOWN/POINTER_DOWN = a new slot with a fresh tracking id, MOVE = new x/y for our slots, UP/POINTER_UP = tracking id -1.
+     * The input reader numbers the pointers itself, so the game sees our tap as one more finger of the same screen.
+     */
+    private fun injectRaw(action: Int, ids: IntArray, xs: FloatArray, ys: FloatArray): Boolean = synchronized(rawLock) {
+        if (ids.isEmpty() || xs.size != ids.size || ys.size != ids.size) { error = "Bad pointer arrays"; return@synchronized false }
+        if (!rawInit()) return@synchronized false
+        val dev = rawDev ?: return@synchronized false
+        refreshDisplay(dev)
+        if (natW <= 0f || natH <= 0f) { rawStatus = "waiting for display size"; error = "Raw touch: display size unknown"; return@synchronized false }
+        val masked = action and MotionEvent.ACTION_MASK
+        val idx = (action and MotionEvent.ACTION_POINTER_INDEX_MASK) shr MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        val f = RawTouchMath.Frame(android.os.Process.is64Bit())
+        val T = RawTouchMath
+        fun pos(i: Int) = T.displayToRaw(xs[i], ys[i], rot, natW, natH, dev.minX, dev.maxX, dev.minY, dev.maxY)
+        fun emitPos(i: Int, rf: RawFinger, newFinger: Boolean) {
+            val p = pos(i)
+            f.abs(T.ABS_MT_SLOT, rf.slot)
+            if (newFinger) f.abs(T.ABS_MT_TRACKING_ID, rf.tid)
+            f.abs(T.ABS_MT_POSITION_X, p[0]).abs(T.ABS_MT_POSITION_Y, p[1])
+            // Android treats a finger with pressure <= 0 as hovering, so a positive value is mandatory when the panel has the axis
+            if (dev.pressMax > 0) f.abs(T.ABS_MT_PRESSURE, maxOf(1, dev.pressMax / 3))
+            if (dev.majorMax > 0) f.abs(T.ABS_MT_TOUCH_MAJOR, maxOf(1, dev.majorMax / 8))
+        }
+        fun lift(id: Int) { val rf = rawFingers.remove(id) ?: return; f.abs(T.ABS_MT_SLOT, rf.slot).abs(T.ABS_MT_TRACKING_ID, -1) }
+        when (masked) {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> for (id in rawFingers.keys.toList()) lift(id)
+            MotionEvent.ACTION_POINTER_UP -> if (idx in ids.indices) lift(ids[idx])
+            else -> for (i in ids.indices) {              // DOWN, POINTER_DOWN, MOVE: every listed finger must exist at its newest position
+                val known = rawFingers[ids[i]]
+                if (known != null) { if (masked == MotionEvent.ACTION_MOVE) emitPos(i, known, false); continue }
+                val used = rawFingers.values.map { it.slot }.toSet()
+                val slot = (0 until minOf(INJECT_SLOTS, dev.slots)).map { dev.slots - 1 - it }.firstOrNull { it !in used }
+                if (slot == null) { error = "Raw touch: no free touch slot"; continue }
+                val rf = RawFinger(slot, T.trackingId(rawTid++)); rawFingers[ids[i]] = rf
+                emitPos(i, rf, true)
+            }
+        }
+        if (f.size == 0) return@synchronized true
+        // keep "a finger is touching" true while we hold one (a driver's BTN_TOUCH 0 would make Android treat every finger as hovering)
+        if (rawFingers.isNotEmpty()) f.add(T.EV_KEY, T.BTN_TOUCH, 1)
+        f.sync()
+        val ok = rawWrite(f)
+        if (ok) {
+            error = ""
+            if (masked != MotionEvent.ACTION_MOVE) note("${SystemClock.uptimeMillis() % 100000} RAW ${actionName(action)} ids=${ids.joinToString(",")} slots=${rawFingers.values.map { it.slot }.sorted().joinToString(",")} real=${realPtrs.keys.sorted().joinToString(",")}")
+        }
+        ok
+    }
+
     override fun injectTouch(rawAction: Int, ids: IntArray, xs: FloatArray, ys: FloatArray, downTime: Long, eventTime: Long): Boolean {
         val competitive = rawAction and 0x10000 != 0         // Competitive mode: never wait for the dispatcher
         val merge = rawAction and 0x20000 != 0               // same device as the real screen, see InjectionPacing.merge
+        if (rawAction and 0x40000 != 0) {                    // raw touch: our fingers become extra slots of the touchscreen itself
+            if (injectRaw(rawAction and 0xFFFF, ids, xs, ys)) return true
+            // not possible on this phone (reason in rawStatus / lastError): fall through to the InputManager injection
+        }
         val action0 = rawAction and 0xFFFF
         val m = manager; val fn = inject
         if (m == null || fn == null) return false

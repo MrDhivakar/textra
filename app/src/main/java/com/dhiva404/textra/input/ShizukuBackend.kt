@@ -227,7 +227,8 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
         val xs = FloatArray(r + entries.size) { if (it < r) real[it].x else entries[it - r].value.x }
         val ys = FloatArray(r + entries.size) { if (it < r) real[it].y else entries[it - r].value.y }
         try {
-            val flags = (if (InjectionPacing.competitive && !sync) InjectionPacing.ASYNC_FLAG else 0) or (if (InjectionPacing.merge) InjectionPacing.MERGE_FLAG else 0)
+            val flags = (if (InjectionPacing.competitive && !sync) InjectionPacing.ASYNC_FLAG else 0) or
+                (if (InjectionPacing.merge && !InjectionPacing.raw) InjectionPacing.MERGE_FLAG else 0) or (if (InjectionPacing.raw) InjectionPacing.RAW_FLAG else 0)
             if (s.injectTouch(act or flags, ids, xs, ys, downTime, SystemClock.uptimeMillis())) InjectionResult.Success
             else InjectionResult.Failed(s.lastError().ifBlank { "Injection rejected by the system (check Developer options > \"USB debugging (Security settings)\" on Xiaomi/HyperOS)" }.also { lastError = it })
         } catch (t: Throwable) {
@@ -237,7 +238,7 @@ class ShizukuBackend(private val ctx: Context) : InputBackend {
     }
 
     /** The user's fingers that are on TEXTRA's controls right now (merge mode only). */
-    private fun realFingers(): List<RealTouches.P> = if (InjectionPacing.merge) RealTouches.snapshot() else emptyList()
+    private fun realFingers(): List<RealTouches.P> = if (InjectionPacing.merge && !InjectionPacing.raw) RealTouches.snapshot() else emptyList()
 
     private fun indexOf(id: Int) = ptrs.keys.indexOf(id)
 

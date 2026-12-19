@@ -40,6 +40,8 @@ data class AppSettings(
     val activationOff: Boolean = false,
     /** Inject touches on the real touchscreen device so the player's own fingers keep working. */
     val mergeTouch: Boolean = false,
+    /** Write taps into the touchscreen's own input node (see InjectionPacing.raw). */
+    val rawTouch: Boolean = true,
 )
 
 class SettingsRepository(private val ctx: Context) {
@@ -71,6 +73,7 @@ class SettingsRepository(private val ctx: Context) {
         val buttonColor = intPreferencesKey("button_color")
         val activationOff = booleanPreferencesKey("activation_off")
         val mergeTouch = booleanPreferencesKey("merge_touch_v2")
+        val rawTouch = booleanPreferencesKey("raw_touch_v1")
     }
 
     val flow: Flow<AppSettings> = ctx.store.data.map { p ->
@@ -101,6 +104,7 @@ class SettingsRepository(private val ctx: Context) {
             buttonColor = p[K.buttonColor] ?: ButtonColors.MINT,
             activationOff = p[K.activationOff] ?: false,
             mergeTouch = p[K.mergeTouch] ?: false,
+            rawTouch = p[K.rawTouch] ?: true,
         )
     }
 
@@ -129,6 +133,7 @@ class SettingsRepository(private val ctx: Context) {
     suspend fun setButtonColor(c: Int) = set(K.buttonColor, c)
     suspend fun setActivationOff(v: Boolean) = set(K.activationOff, v)
     suspend fun setMergeTouch(v: Boolean) = set(K.mergeTouch, v)
+    suspend fun setRawTouch(v: Boolean) = set(K.rawTouch, v)
 
     /** The account-space library (cloned apps). */
     val clones: Flow<List<CloneEntry>> get() = ctx.store.data.map { CloneJson.decode(it[K.clones]) }

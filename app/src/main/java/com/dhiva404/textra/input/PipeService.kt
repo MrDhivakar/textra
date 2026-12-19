@@ -52,6 +52,7 @@ object PipeMain {
             }
             System.out.flush()
         }
+        svc.rawShutdown()
         System.exit(0)
     }
 }

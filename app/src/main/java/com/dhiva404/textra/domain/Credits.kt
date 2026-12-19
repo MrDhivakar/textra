@@ -26,6 +26,14 @@ object InjectionPacing {
      * "dropping inconsistent event", which froze the game's joystick. OFF = TEXTRA's taps are their own touch stream.
      */
     @Volatile var merge = false
+    /**
+     * Raw touch (ON by default): our taps are written into the touchscreen's own input node (/dev/input/eventN) as extra
+     * multi-touch slots, so Android's input reader merges them with the player's real fingers into ONE consistent stream
+     * (a real extra finger). Cross-device injection made this phone's dispatcher drop the joystick finger's events while a
+     * tap was running. If the node cannot be opened, the service falls back to the old InputManager injection by itself.
+     */
+    @Volatile var raw = true
     const val ASYNC_FLAG = 0x10000
     const val MERGE_FLAG = 0x20000
+    const val RAW_FLAG = 0x40000
 }

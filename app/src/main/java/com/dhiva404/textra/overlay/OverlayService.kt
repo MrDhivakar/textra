@@ -118,6 +118,7 @@ class OverlayService : Service(), ControlCallbacks {
         settings = app.settings.current()
         InjectionPacing.competitive = settings.playMode == PlayMode.COMPETITIVE
         InjectionPacing.merge = settings.mergeTouch
+        InjectionPacing.raw = settings.rawTouch
         loaded = if (profileId > 0) loadProfile(profileId) else null
         loadRuntime()
         userWantsMapping = loaded != null
@@ -196,6 +197,7 @@ class OverlayService : Service(), ControlCallbacks {
         settings = s
         InjectionPacing.competitive = s.playMode == PlayMode.COMPETITIVE
         InjectionPacing.merge = s.mergeTouch
+        InjectionPacing.raw = s.rawTouch
         val edgeChanged = s.gameBarEnabled != prev.gameBarEnabled || s.gameBarRight != prev.gameBarRight
         if (layoutChanged) rebuild() else updateCrosshair()
         if (edgeChanged) { edgeHandle?.let { runCatching { wm.removeView(it) } }; edgeHandle = null; edgeParams = null; updateEdgeHandle() }
